@@ -58,3 +58,6 @@ njsbuilds/scripts/legacy-export.json
 supabase/.temp/
 the-x/dist/
 *.hbc
+
+# Checksum-verified Linux video encoder (prepared during deployment install)
+/vendor/filmroom-ffmpeg/

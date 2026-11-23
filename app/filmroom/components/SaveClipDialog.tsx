@@ -191,6 +191,12 @@ export function SaveClipDialog({ gameId, teamId, startMs, endMs, players, drawin
                 onChange={e => setForm(f => ({ ...f, title: e.target.value }))} className="fr-input" maxLength={120} />
             </Field>
 
+            <button type="button" aria-pressed={form.is_highlight} onClick={() => setForm(f => ({ ...f, is_highlight: !f.is_highlight }))}
+              className="fr-btn w-full justify-center" style={{ minHeight: 44, borderColor: form.is_highlight ? 'rgba(250,204,21,0.6)' : undefined, color: form.is_highlight ? '#fde68a' : undefined, background: form.is_highlight ? 'rgba(250,204,21,0.08)' : undefined }}>
+              <Star className="w-4 h-4" style={{ fill: form.is_highlight ? '#fde68a' : 'none' }} aria-hidden />
+              {form.is_highlight ? 'Marked as highlight' : 'Mark as highlight'}
+            </button>
+
             <Field label="Category">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 {(Object.keys(CATEGORY_LABELS) as ClipCategory[]).map(cat => {
@@ -252,21 +258,12 @@ export function SaveClipDialog({ gameId, teamId, startMs, endMs, players, drawin
               <div className="mt-2"><CustomClipTags selected={tagList} toggle={toggleTag} /></div>
             </Field>
 
-            <div className="grid sm:grid-cols-2 gap-3">
-              <Field label="Who can see it">
-                <div className="fr-seg w-full grid grid-cols-2">
-                  <button type="button" aria-pressed={form.parent_shared} onClick={() => setForm(f => ({ ...f, parent_shared: true }))}>Shared with viewers</button>
-                  <button type="button" aria-pressed={!form.parent_shared} onClick={() => setForm(f => ({ ...f, parent_shared: false }))}>Private · only me</button>
-                </div>
-              </Field>
-              <Field label="Highlight">
-                <button type="button" aria-pressed={form.is_highlight} onClick={() => setForm(f => ({ ...f, is_highlight: !f.is_highlight }))}
-                  className="fr-btn w-full justify-center" style={{ height: 40, borderColor: form.is_highlight ? 'rgba(250,204,21,0.6)' : undefined, color: form.is_highlight ? '#fde68a' : undefined, background: form.is_highlight ? 'rgba(250,204,21,0.08)' : undefined }}>
-                  <Star className="w-3.5 h-3.5" style={{ fill: form.is_highlight ? '#fde68a' : 'none' }} aria-hidden />
-                  {form.is_highlight ? 'Marked as highlight' : 'Mark as highlight'}
-                </button>
-              </Field>
-            </div>
+            <Field label="Who can see it" hint="Independent of highlight status.">
+              <div className="fr-seg w-full grid grid-cols-2">
+                <button type="button" aria-pressed={form.parent_shared} onClick={() => setForm(f => ({ ...f, parent_shared: true }))}>Shared with viewers</button>
+                <button type="button" aria-pressed={!form.parent_shared} onClick={() => setForm(f => ({ ...f, parent_shared: false }))}>Private · only me</button>
+              </div>
+            </Field>
           </div>
 
           <div className="shrink-0 border-t px-4 py-3" style={{ borderColor: 'var(--fr-line)', background: 'var(--fr-tile)' }}>

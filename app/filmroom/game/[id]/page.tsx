@@ -9,7 +9,7 @@ import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import {
   Play, Pause, SkipBack, SkipForward, ChevronLeft,
-  Scissors, Bookmark, Star, MessageSquare,
+  Scissors, Bookmark, Star, MessageSquare, Download,
   Users, BarChart2, Pencil, X, Check,
   Plus, Trash2, Loader2, ChevronDown, ChevronUp, Upload,
   ZoomIn, AlertCircle, CheckCircle2, BarChart, Maximize2, Minimize2,
@@ -24,6 +24,7 @@ import { AccountBar } from '@/app/filmroom/components/AccountBar'
 import type { PresentationClip } from '@/app/filmroom/components/PresentationMode'
 import { StatTagModal } from '@/app/filmroom/components/StatTagModal'
 import { SaveClipDialog } from '@/app/filmroom/components/SaveClipDialog'
+import { ClipDownloadControls, useClipDownloads } from '@/app/filmroom/components/ClipDownloadControls'
 import { ClipBuilderTile, ClipHud, ClipToast, clipPhase, MIN_CLIP_MS, type ToastMessage } from '@/app/filmroom/components/ClipBuilder'
 import { Court, shotZone, type CourtMarker, type ZoneFamily } from '@/app/filmroom/components/Court'
 import { msToTimecode, msToDisplay, formatDuration } from '@/lib/filmroom-time'
@@ -987,6 +988,7 @@ function CommentThread({ clipId }: { clipId: string }) {
 
 const ClipItem = React.memo(function ClipItem({
   clip, isActive, onSelect, onDelete, onJumpTo, onAddToPlaylist, onEdit,
+  onToggleHighlight, highlightPending, onDownload, downloadBusy, downloading,
 }: {
   clip: Clip
   isActive: boolean
@@ -995,33 +997,40 @@ const ClipItem = React.memo(function ClipItem({
   onDelete: (id: string) => void
   onJumpTo: (clip: Clip) => void
   onAddToPlaylist?: (clipId: string) => void
+  onToggleHighlight: (clip: Clip) => void
+  highlightPending: boolean
+  onDownload: (clip: Clip) => void
+  downloadBusy: boolean
+  downloading: boolean
 }) {
   const [showComments, setShowComments] = useState(false)
+  const highlightLabel = clip.is_highlight ? `Remove ${clip.title} from highlights` : `Mark ${clip.title} as highlight`
 
   return (
-    <div className="rounded-xl transition-colors" style={{ border: `1px solid ${isActive ? 'rgba(198,106,62,0.55)' : 'var(--fr-line)'}`, background: isActive ? 'rgba(198,106,62,0.08)' : 'var(--fr-tile2)' }}>
+    <div className="rounded-xl transition-colors min-w-0" onKeyDown={event => event.stopPropagation()}
+      style={{ border: `1px solid ${isActive ? 'rgba(198,106,62,0.55)' : 'var(--fr-line)'}`, background: isActive ? 'rgba(198,106,62,0.08)' : 'var(--fr-tile2)' }}>
       <div className="p-3 cursor-pointer" onClick={() => onSelect(clip.id)}>
         <div className="flex items-start gap-2">
-          <button
+          <button type="button"
             onClick={(e) => { e.stopPropagation(); onJumpTo(clip) }}
-            className="shrink-0 mt-0.5 w-7 h-7 rounded-lg flex items-center justify-center transition-colors"
-            style={{ background: 'var(--fr-accent)', color: '#181917' }}
+            className="shrink-0 rounded-lg flex items-center justify-center transition-colors"
+            style={{ width: 44, height: 44, background: 'var(--fr-accent)', color: '#181917' }}
             aria-label={`Jump to clip: ${clip.title}`}>
-            <Play className="w-3 h-3 ml-0.5" aria-hidden />
+            <Play className="w-4 h-4 ml-0.5" aria-hidden />
           </button>
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {clip.is_highlight && <Star className="w-3 h-3 text-yellow-400 fill-yellow-400 shrink-0" />}
-              <span className="text-[13px] font-semibold truncate" style={{ color: 'var(--fr-ink)' }}>{clip.title}</span>
-            </div>
-            <div className="flex items-center gap-2 mt-1 flex-wrap">
+            <button type="button" onClick={event => { event.stopPropagation(); onSelect(clip.id) }} aria-pressed={isActive}
+              aria-label={`Select clip: ${clip.title}`} className="text-[13px] font-semibold text-left break-words w-full" style={{ color: 'var(--fr-ink)' }}>
+              {clip.title}
+            </button>
+            <div className="flex items-center gap-x-2 gap-y-1 mt-1 flex-wrap">
               <span className="fr-mono text-[11px]" style={{ color: 'var(--fr-ink3)' }}>{msToTimecode(clip.start_time_ms)} · {formatDuration(clip.start_time_ms, clip.end_time_ms)}</span>
               <span className="text-[10px]" style={{ color: clip.parent_shared===false ? 'var(--fr-ink3)' : 'var(--fr-accent2)' }}>{clip.parent_shared===false?'Private':'Shared'}</span>
               <span className={`text-[10px] px-1.5 py-0.5 rounded-md border ${CATEGORY_COLORS[clip.category]}`}>
                 {CATEGORY_LABELS[clip.category]}
               </span>
               {clip.tags.slice(0, 2).map(tag => (
-                <span key={tag} className="text-[10px] text-white/35 bg-white/5 px-1.5 py-0.5 rounded-md">
+                <span key={tag} className="text-[10px] text-white/35 bg-white/5 px-1.5 py-0.5 rounded-md break-all">
                   #{tag}
                 </span>
               ))}
@@ -1029,35 +1038,48 @@ const ClipItem = React.memo(function ClipItem({
             {clip.players && clip.players.length > 0 && (
               <div className="flex items-center gap-1 mt-1 flex-wrap">
                 {clip.players.map((p: Player) => (
-                  <span key={p.id} className="text-[10px] text-blue-300/70 bg-blue-500/8 border border-blue-500/15 px-1.5 py-0.5 rounded-md">
+                  <span key={p.id} className="text-[10px] text-blue-300/70 bg-blue-500/8 border border-blue-500/15 px-1.5 py-0.5 rounded-md break-words">
                     #{p.number} {p.name}
                   </span>
                 ))}
               </div>
             )}
           </div>
-          <div className="flex items-center gap-1 shrink-0">
-            <button onClick={e=>{e.stopPropagation();onEdit(clip)}} aria-label={`Edit clip: ${clip.title}`} className="px-2 py-1 rounded-lg text-xs text-white/60 hover:text-white hover:bg-white/6">Edit</button>
-            {onAddToPlaylist && (
-              <button onClick={(e) => { e.stopPropagation(); onAddToPlaylist(clip.id) }}
-                aria-label={`Add ${clip.title} to playlist`}
-                title="Add to playlist"
-                className="p-1 rounded-lg text-white/30 hover:text-white/70 hover:bg-white/6 transition-all">
-                <Plus className="w-3 h-3" aria-hidden />
-              </button>
-            )}
-            <button onClick={(e) => { e.stopPropagation(); setShowComments(s => !s) }}
-              aria-label={showComments ? 'Hide comments' : 'Show comments'}
-              aria-expanded={showComments}
-              className="p-1 rounded-lg text-white/30 hover:text-white/70 hover:bg-white/6 transition-all">
-              <MessageSquare className="w-3 h-3" aria-hidden />
+          <button type="button" disabled={highlightPending} aria-busy={highlightPending} aria-pressed={clip.is_highlight}
+            onClick={event => { event.stopPropagation(); onToggleHighlight(clip) }} aria-label={highlightLabel} title={highlightLabel}
+            className="fr-icon-btn shrink-0" style={{ width: 44, height: 44, color: clip.is_highlight ? '#fde68a' : undefined, borderColor: clip.is_highlight ? 'rgba(250,204,21,0.45)' : undefined, background: clip.is_highlight ? 'rgba(250,204,21,0.08)' : undefined }}>
+            {highlightPending ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Star className="w-4 h-4" style={{ fill: clip.is_highlight ? 'currentColor' : 'none' }} aria-hidden />}
+          </button>
+        </div>
+      </div>
+      {/* Actions get their own rows so titles and tap targets fit the narrow sidebar. */}
+      <div className="px-3 pb-3 space-y-1.5">
+        <div className="grid grid-cols-2 gap-1.5">
+          <button type="button" onClick={() => onDownload(clip)} disabled={downloadBusy} aria-busy={downloading}
+            aria-label={`Download clip: ${clip.title}`} title="Download original footage as MP4"
+            className="fr-btn justify-center min-w-0" style={{ minHeight: 44, padding: '0 8px' }}>
+            {downloading ? <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" aria-hidden /> : <Download className="w-3.5 h-3.5 shrink-0" aria-hidden />}
+            {downloading ? 'Downloading…' : 'Download'}
+          </button>
+          <button type="button" onClick={() => onEdit(clip)} disabled={highlightPending} aria-label={`Edit clip: ${clip.title}`}
+            className="fr-btn justify-center min-w-0" style={{ minHeight: 44 }}><Pencil className="w-3.5 h-3.5" aria-hidden /> Edit</button>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {onAddToPlaylist && (
+            <button type="button" onClick={() => onAddToPlaylist(clip.id)} aria-label={`Add ${clip.title} to playlist`}
+              className="fr-btn fr-btn-ghost flex-1 justify-center" style={{ minHeight: 44, padding: '0 8px', fontSize: 12 }}>
+              <Plus className="w-3.5 h-3.5" aria-hidden /> Playlist
             </button>
-            <button onClick={(e) => { e.stopPropagation(); onDelete(clip.id) }}
-              aria-label={`Delete clip: ${clip.title}`}
-              className="p-1 rounded-lg text-white/30 hover:text-red-400 hover:bg-red-500/10 transition-all">
-              <Trash2 className="w-3 h-3" aria-hidden />
-            </button>
-          </div>
+          )}
+          <button type="button" onClick={() => setShowComments(s => !s)}
+            aria-label={`${showComments ? 'Hide' : 'Show'} comments for ${clip.title}`} aria-expanded={showComments}
+            className="fr-btn fr-btn-ghost flex-1 justify-center" style={{ minHeight: 44, padding: '0 8px', fontSize: 12 }}>
+            <MessageSquare className="w-3.5 h-3.5" aria-hidden /> Comments
+          </button>
+          <button type="button" onClick={() => onDelete(clip.id)} disabled={highlightPending} aria-label={`Delete clip: ${clip.title}`}
+            className="fr-icon-btn shrink-0 hover:text-red-400" style={{ width: 44, height: 44, borderColor: 'transparent' }}>
+            <Trash2 className="w-3.5 h-3.5" aria-hidden />
+          </button>
         </div>
       </div>
       {showComments && <div className="px-3 pb-3"><CommentThread clipId={clip.id} /></div>}
@@ -1273,9 +1295,18 @@ export default function GameFilmRoom() {
   const onDrawingChange=useCallback((data:DrawingData)=>setDrawingData({...data,time_ms:Math.round((videoRef.current?.currentTime??0)*1000)}),[])
   const [game, setGame] = useState<Game | null>(null)
   const [clips, setClips] = useState<Clip[]>([])
+  const [clipView, setClipView] = useState<'all' | 'highlights'>('all')
   const [clipTag,setClipTag]=useState('')
   const [clipCategory,setClipCategory]=useState('')
   const [clipPlayer,setClipPlayer]=useState('')
+  const clipDownloads = useClipDownloads()
+  const { startDownload } = clipDownloads
+  const downloadClip = useCallback((clip: Clip) => {
+    void startDownload([clip], { archiveName: clip.title })
+  }, [startDownload])
+  const highlightingClipIds = useRef<Set<string>>(new Set())
+  const [pendingHighlightIds, setPendingHighlightIds] = useState<Set<string>>(new Set())
+  const [clipHighlightError, setClipHighlightError] = useState<string | null>(null)
   const [players, setPlayers] = useState<Player[]>([])
   // activePlayers: only non-archived — used for roster/tag/new-stat choices.
   // Full `players` (incl. archived) is passed to historical panels (BoxScore, ShotChart, clip edit).
@@ -1643,6 +1674,32 @@ export default function GameFilmRoom() {
   // Delete clip state for error display
   const [clipDeleteError, setClipDeleteError] = useState<string | null>(null)
 
+  const toggleClipHighlight = useCallback(async (clip: Clip) => {
+    // Ref lock closes the double-click window before the disabled state renders.
+    if (highlightingClipIds.current.has(clip.id)) return
+    highlightingClipIds.current.add(clip.id)
+    setPendingHighlightIds(new Set(highlightingClipIds.current))
+    setClipHighlightError(null)
+    try {
+      const response = await fetch(`/api/filmroom/clips/${clip.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ is_highlight: !clip.is_highlight }),
+      })
+      const updated = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(updated.error || 'Please try again.')
+      if (typeof updated.is_highlight !== 'boolean') throw new Error('The server did not confirm the highlight change. Please try again.')
+      // PATCH returns a base clip without joined players. Retain the current row
+      // (including visibility and player metadata) and update only this field.
+      setClips(current => current.map(saved => saved.id === clip.id ? { ...saved, is_highlight: updated.is_highlight } : saved))
+    } catch (error) {
+      setClipHighlightError(`Could not update highlight “${clip.title}”. ${error instanceof Error ? error.message : 'Check your connection and try again.'}`)
+    } finally {
+      highlightingClipIds.current.delete(clip.id)
+      setPendingHighlightIds(new Set(highlightingClipIds.current))
+    }
+  }, [])
+
   // Delete clip — only removes from local state if server confirms success.
   // Prevents accidental local row removal on network/HTTP failures.
   const deleteClip = useCallback(async (id: string) => {
@@ -1949,7 +2006,7 @@ export default function GameFilmRoom() {
 
   // Derived lists — memoised so the 4Hz timeupdate re-render doesn't rebuild them.
   const clipTags = useMemo(() => Array.from(new Set(clips.flatMap(c=>[...(c.tags??[]),...(c.play_type?[c.play_type]:[])]))).sort(), [clips])
-  const filteredClips = useMemo(() => clips.filter(c=>(!clipTag||(c.tags??[]).includes(clipTag)||c.play_type===clipTag)&&(!clipCategory||c.category===clipCategory)&&(!clipPlayer||c.primary_player_id===clipPlayer||c.players?.some(p=>p.id===clipPlayer))), [clips, clipTag, clipCategory, clipPlayer])
+  const filteredClips = useMemo(() => clips.filter(c=>(clipView === 'all' || c.is_highlight)&&(!clipTag||(c.tags??[]).includes(clipTag)||c.play_type===clipTag)&&(!clipCategory||c.category===clipCategory)&&(!clipPlayer||c.primary_player_id===clipPlayer||c.players?.some(p=>p.id===clipPlayer))), [clips, clipView, clipTag, clipCategory, clipPlayer])
   const highlights = useMemo(() => clips.filter(c => c.is_highlight), [clips])
   const matchingStats = useMemo(() => statEntries.filter(s=>(!eventPlayer||(eventPlayer==='opponent'?!s.player_id||s.player_id===OPP_ID:s.player_id===eventPlayer))&&(!eventType||s.stat_type===eventType)), [statEntries, eventPlayer, eventType])
   const matchingClips = useMemo(() => eventType||eventPlayer==='opponent'?[]:clips.filter(c=>!eventPlayer||c.primary_player_id===eventPlayer||c.players?.some(p=>p.id===eventPlayer)), [clips, eventType, eventPlayer])
@@ -2257,7 +2314,7 @@ export default function GameFilmRoom() {
 
           <section className="fr-tile flex flex-col flex-1 min-h-0" aria-label="Saved clips" style={{ minHeight: 280 }}>
             <header className="fr-tile-head">
-              <h2 className="fr-tile-title"><Scissors className="w-3.5 h-3.5" aria-hidden /> Clips <span className="fr-mono" style={{ color: 'var(--fr-ink3)' }}>{filteredClips.length}{filteredClips.length !== clips.length ? ` / ${clips.length}` : ''}</span></h2>
+              <h2 className="fr-tile-title"><Scissors className="w-3.5 h-3.5" aria-hidden /> Saved clips <span className="fr-mono" style={{ color: 'var(--fr-ink3)' }}>{filteredClips.length}</span></h2>
               {clips.length > 0 && (
                 <button onClick={startPresentation} className="fr-btn fr-btn-ghost" style={{ height: 30, fontSize: 12 }} title="Play all saved clips in presentation mode">
                   <Maximize2 className="w-3.5 h-3.5" aria-hidden /> Present
@@ -2267,6 +2324,17 @@ export default function GameFilmRoom() {
             <div className="px-3 pb-3 flex flex-col gap-2 flex-1 min-h-0">
               {clipsError && sectionError('Failed to load clips.', () => retrySection('clips'))}
               {clipDeleteError && dismissable(clipDeleteError, () => setClipDeleteError(null))}
+              {clipHighlightError && dismissable(clipHighlightError, () => setClipHighlightError(null))}
+              <div className="fr-seg w-full shrink-0" role="group" aria-label="Saved clip views" onKeyDown={event => event.stopPropagation()}
+                style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+                <button type="button" aria-pressed={clipView === 'all'} aria-controls="saved-clip-list" onClick={() => setClipView('all')} style={{ minHeight: 40, padding: '0 8px' }}>
+                  All clips <span className="fr-mono">({clips.length})</span>
+                </button>
+                <button type="button" aria-pressed={clipView === 'highlights'} aria-controls="saved-clip-list" onClick={() => setClipView('highlights')} style={{ minHeight: 40, padding: '0 8px' }}>
+                  Highlights <span className="fr-mono">({highlights.length})</span>
+                </button>
+              </div>
+              <ClipDownloadControls highlights={highlights} archiveName={`${game.opponent || 'Game'}-highlights`} downloads={clipDownloads} disabled={clipsError} />
               {clips.length > 0 && (
                 <div className="grid grid-cols-2 gap-1.5 shrink-0">
                   <select aria-label="Filter clips by tag" value={clipTag} onChange={e=>setClipTag(e.target.value)} className="fr-select" style={{ minHeight: 34, fontSize: 12 }}><option value="">All tags</option>{clipTags.map(t=><option key={t}>{t}</option>)}</select>
@@ -2274,8 +2342,15 @@ export default function GameFilmRoom() {
                   <select aria-label="Filter clips by player" value={clipPlayer} onChange={e=>setClipPlayer(e.target.value)} className="fr-select col-span-2" style={{ minHeight: 34, fontSize: 12 }}><option value="">All players</option>{players.map(p=><option key={p.id} value={p.id}>#{p.number} {p.name}</option>)}</select>
                 </div>
               )}
-              <div className="fr-scroll flex-1 min-h-0 overflow-y-auto space-y-2 lg:max-h-[640px]">
-                {clips.length === 0 ? (
+              <div id="saved-clip-list" className="fr-scroll flex-1 min-h-0 overflow-y-auto space-y-2 lg:max-h-[640px]">
+                {clipView === 'highlights' && highlights.length === 0 ? (
+                  <div className="text-center py-8 px-4">
+                    <Star className="w-7 h-7 mx-auto mb-2" style={{ color: 'var(--fr-ink3)' }} aria-hidden />
+                    <p className="text-sm font-semibold" style={{ color: 'var(--fr-ink2)' }}>No highlights yet</p>
+                    <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--fr-ink3)' }}>Star a saved clip or choose Mark as highlight when saving.</p>
+                    <button type="button" onClick={() => setClipView('all')} className="fr-btn mt-3">View all clips</button>
+                  </div>
+                ) : clips.length === 0 ? (
                   <div className="text-center py-10 px-4">
                     <Scissors className="w-7 h-7 mx-auto mb-2" style={{ color: 'var(--fr-ink3)' }} />
                     <p className="text-sm font-semibold" style={{ color: 'var(--fr-ink2)' }}>No clips yet</p>
@@ -2284,7 +2359,10 @@ export default function GameFilmRoom() {
                     </p>
                   </div>
                 ) : !filteredClips.length ? (
-                  <p className="py-6 text-center text-sm" style={{ color: 'var(--fr-ink3)' }}>No clips match these filters.</p>
+                  <div className="py-6 text-center">
+                    <p className="text-sm" style={{ color: 'var(--fr-ink3)' }}>{clipView === 'highlights' ? 'No highlights match these filters.' : 'No clips match these filters.'}</p>
+                    <button type="button" onClick={() => { setClipTag(''); setClipCategory(''); setClipPlayer('') }} className="fr-btn mt-3">Clear filters</button>
+                  </div>
                 ) : (
                   filteredClips.map(clip => (
                     <ClipItem
@@ -2296,6 +2374,11 @@ export default function GameFilmRoom() {
                       onDelete={deleteClip}
                       onJumpTo={jumpToClip}
                       onAddToPlaylist={openAddToPlaylist}
+                      onToggleHighlight={toggleClipHighlight}
+                      highlightPending={pendingHighlightIds.has(clip.id)}
+                      onDownload={downloadClip}
+                      downloadBusy={clipDownloads.busy}
+                      downloading={clipDownloads.busy && clipDownloads.clipIds.includes(clip.id)}
                     />
                   ))
                 )}

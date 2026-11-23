@@ -9,6 +9,18 @@ const nextConfig: NextConfig = {
     ]
   },
   serverExternalPackages: ['@react-pdf/renderer'],
+  outputFileTracingIncludes: {
+    '/api/filmroom/clips/*/download': ['./vendor/filmroom-ffmpeg/ffmpeg', './vendor/filmroom-ffmpeg/LICENSE.txt'],
+  },
+  // Native-process tracing can conservatively pick up unrelated repository assets.
+  // These are build inputs/static assets, not files read by the download function.
+  outputFileTracingExcludes: {
+    '/api/filmroom/clips/*/download': [
+      './public/**/*', './scripts/**/*', './docs/**/*', './supabase/**/*',
+      './cloudflare/**/*', './src-tauri/**/*', './*.md', './*.sql',
+      './*.tsbuildinfo', './.env*', './vendor/filmroom-ffmpeg/manifest.json',
+    ],
+  },
 
   images: {
     remotePatterns: [

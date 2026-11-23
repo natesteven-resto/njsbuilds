@@ -54,7 +54,9 @@ export async function POST(request: NextRequest) {
     const title        = typeof raw.title    === 'string' ? raw.title.trim()    : 'Untitled Clip'
     const category     = ['offense','defense','transition','set_play'].includes(raw.category) ? raw.category : 'offense'
     const tags         = Array.isArray(raw.tags) ? raw.tags.filter((t: unknown) => typeof t === 'string') : []
-    const isHighlight     = !!raw.is_highlight
+    if (raw.is_highlight !== undefined && typeof raw.is_highlight !== 'boolean')
+      return NextResponse.json({ error: 'is_highlight must be a boolean' }, { status: 400 })
+    const isHighlight     = raw.is_highlight === true
     const drawingData     = raw.drawing_data ?? null
     const playerIds       = Array.isArray(raw.player_ids) ? raw.player_ids.filter((p: unknown) => typeof p === 'string') : []
     const coachingNote    = typeof raw.coaching_note    === 'string' ? raw.coaching_note.trim()    || null : null
@@ -68,6 +70,10 @@ export async function POST(request: NextRequest) {
     if (!gameId)           return NextResponse.json({ error: 'game_id required' }, { status: 400 })
     if (startMs === null)  return NextResponse.json({ error: 'start_time_ms required' }, { status: 400 })
     if (endMs === null)    return NextResponse.json({ error: 'end_time_ms required' }, { status: 400 })
+    if (!Number.isSafeInteger(startMs) || startMs < 0)
+      return NextResponse.json({ error: 'start_time_ms must be a finite, non-negative millisecond value' }, { status: 400 })
+    if (!Number.isSafeInteger(endMs) || endMs < 0)
+      return NextResponse.json({ error: 'end_time_ms must be a finite, non-negative millisecond value' }, { status: 400 })
     if (endMs <= startMs)  return NextResponse.json({ error: 'end_time_ms must be > start_time_ms' }, { status: 400 })
 
     // Verify game via RLS client — also gets authoritative team_id

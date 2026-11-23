@@ -26,6 +26,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     }
 
     if (patch.parent_shared !== undefined && typeof patch.parent_shared !== 'boolean') return NextResponse.json({error:'Invalid clip sharing selection.'},{status:400})
+    if (patch.is_highlight !== undefined && typeof patch.is_highlight !== 'boolean') return NextResponse.json({ error: 'is_highlight must be a boolean' }, { status: 400 })
 
     // Validate time bounds before use — must be finite non-negative integers
     if (patch.start_time_ms !== undefined) {
