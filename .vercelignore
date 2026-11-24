@@ -1,7 +1,9 @@
 node_modules
 .next
 .git
-scripts
+scripts/*
+!scripts/prepare-filmroom-ffmpeg.cjs
+vendor/filmroom-ffmpeg/
 tsconfig.tsbuildinfo
 *.log
 /filmroom-export.sql
