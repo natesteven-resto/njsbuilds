@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from 'next'
 import { Inter, Space_Grotesk } from 'next/font/google'
-import { AppShell } from './_components/AppShell'
 import './propman.css'
 
 export const metadata: Metadata = {
@@ -21,7 +20,7 @@ const display = Space_Grotesk({ subsets: ['latin'], weight: ['500', '700'], vari
 export default function PropManLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className={'db ' + inter.variable + ' ' + display.variable}>
-      <AppShell>{children}</AppShell>
+      {children}
     </div>
   )
 }

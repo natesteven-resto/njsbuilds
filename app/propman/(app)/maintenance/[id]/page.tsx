@@ -4,13 +4,13 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { Check, ChevronLeft, Pencil, Plus, RotateCcw, Send } from 'lucide-react'
-import { TxList } from '../../_components/TxList'
-import { useUI } from '../../_components/ui'
-import { unitName } from '../../_lib/agenda'
-import { fmtDate, today } from '../../_lib/dates'
-import { fmtMoney } from '../../_lib/money'
-import { addIssueNote, updateIssue, useDB, useHydrated } from '../../_lib/store'
-import { ISSUE_KINDS, ISSUE_STATUSES, type IssueStatus } from '../../_lib/types'
+import { TxList } from '../../../_components/TxList'
+import { useUI } from '../../../_components/ui'
+import { unitName } from '../../../_lib/agenda'
+import { fmtDate, today } from '../../../_lib/dates'
+import { fmtMoney } from '../../../_lib/money'
+import { addIssueNote, updateIssue, useDB, useHydrated } from '../../../_lib/store'
+import { ISSUE_KINDS, ISSUE_STATUSES, type IssueStatus } from '../../../_lib/types'
 
 export default function IssueDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -18,6 +18,7 @@ export default function IssueDetailPage() {
   const hydrated = useHydrated()
   const { openIssue, openTx, toast } = useUI()
   const [note, setNote] = useState('')
+  const [share, setShare] = useState(false)
   const issue = db.issues.find((i) => i.id === id)
   const txs = useMemo(() => (issue ? db.transactions.filter((t) => issue.transactionIds.includes(t.id)) : []), [db.transactions, issue])
 
@@ -44,7 +45,7 @@ export default function IssueDetailPage() {
   const submitNote = (e: React.FormEvent) => {
     e.preventDefault()
     if (!note.trim()) return
-    addIssueNote(issue.id, note)
+    addIssueNote(issue.id, note, share && !!issue.tenantId)
     setNote('')
   }
 
@@ -56,6 +57,7 @@ export default function IssueDetailPage() {
           <div style={{ minWidth: 0 }}>
             <div style={{ display: 'flex', gap: 6, marginBottom: 6, flexWrap: 'wrap' }}>
               <span className="db-pill db-pill-muted">{ISSUE_KINDS.find((k) => k.id === issue.kind)?.label}</span>
+              {issue.openedBy === 'tenant' && <span className="db-pill db-pill-muted" style={{ color: 'var(--db-info)' }}>Tenant request</span>}
               {issue.priority === 'urgent' && issue.status !== 'done' && <span className="db-pill db-pill-expense">Urgent</span>}
               <span className={'db-pill ' + (issue.status === 'done' ? 'db-pill-income' : 'db-pill-brand')}>{ISSUE_STATUSES.find((s) => s.id === issue.status)?.label}</span>
             </div>
@@ -93,15 +95,26 @@ export default function IssueDetailPage() {
       <div className="db-card db-card-pad">
         <div className="db-card-head"><h2 className="db-h2">Log</h2></div>
         <div className="db-timeline">
-          <div className="db-note"><small>{fmtDate(issue.reportedOn, { year: true })}</small>Reported{tenant ? ' by ' + tenant.name : ''}.</div>
+          <div className="db-note"><small>{fmtDate(issue.reportedOn, { year: true })}</small>{issue.openedBy === 'tenant' ? 'Sent from the tenant portal' : 'Reported'}{tenant ? ' by ' + tenant.name : ''}.</div>
           {issue.notes.map((n, i) => (
-            <div key={i} className="db-note"><small>{new Date(n.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</small>{n.text}</div>
+            <div key={n.id ?? i} className="db-note" style={n.author === 'tenant' ? { borderLeftColor: 'var(--db-info)' } : undefined}>
+              <small>
+                {n.author === 'tenant' ? (tenant?.name ?? 'Tenant') : 'You'} &middot; {new Date(n.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                {n.author !== 'tenant' && issue.tenantId ? (n.shared ? ' \u00b7 shared with tenant' : ' \u00b7 private') : ''}
+              </small>
+              {n.text}
+            </div>
           ))}
         </div>
         <form onSubmit={submitNote} style={{ display: 'flex', gap: 8, marginTop: 14 }}>
           <input className="db-input" style={{ height: 40 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add an update: called plumber, tenant not home…" aria-label="Add a note" />
           <button type="submit" className="db-btn" style={{ height: 40 }} disabled={!note.trim()} aria-label="Add note"><Send /></button>
         </form>
+        {issue.tenantId && tenant?.portalLinked && (
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13.5, marginTop: 8 }} className="db-muted">
+            <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} /> Share this update with {tenant.name} in their portal
+          </label>
+        )}
       </div>
 
       <div>

@@ -2,11 +2,11 @@
 
 import { useMemo, useState } from 'react'
 import { Check, Plus } from 'lucide-react'
-import { EmptyState } from '../_components/EmptyState'
-import { useUI } from '../_components/ui'
-import { addMonths, daysBetween, fmtDate, relDay, today } from '../_lib/dates'
-import { completeReminder, undoCompleteReminder, useDB, useHydrated } from '../_lib/store'
-import { REPEATS, type Reminder } from '../_lib/types'
+import { EmptyState } from '../../_components/EmptyState'
+import { useUI } from '../../_components/ui'
+import { addMonths, daysBetween, fmtDate, relDay, today } from '../../_lib/dates'
+import { completeReminder, undoCompleteReminder, useDB, useHydrated } from '../../_lib/store'
+import { REPEATS, type Reminder } from '../../_lib/types'
 
 function bucket(r: Reminder, on: string): string {
   const d = daysBetween(on, r.due)

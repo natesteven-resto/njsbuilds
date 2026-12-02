@@ -2,16 +2,16 @@
 
 import { useMemo, useState } from 'react'
 import { Download, Plus, Search } from 'lucide-react'
-import { EmptyState } from '../_components/EmptyState'
-import { RangePicker, useRange } from '../_components/RangePicker'
-import { TxList } from '../_components/TxList'
-import { useUI } from '../_components/ui'
-import { CATEGORIES, categoryById } from '../_lib/categories'
-import { downloadText, toCSV } from '../_lib/csv'
-import { fmtMoney } from '../_lib/money'
-import { filterTx, sortByDateDesc, totals } from '../_lib/reports'
-import { useDB, useHydrated } from '../_lib/store'
-import type { TxKind } from '../_lib/types'
+import { EmptyState } from '../../_components/EmptyState'
+import { RangePicker, useRange } from '../../_components/RangePicker'
+import { TxList } from '../../_components/TxList'
+import { useUI } from '../../_components/ui'
+import { CATEGORIES, categoryById } from '../../_lib/categories'
+import { downloadText, toCSV } from '../../_lib/csv'
+import { fmtMoney } from '../../_lib/money'
+import { filterTx, sortByDateDesc, totals } from '../../_lib/reports'
+import { useDB, useHydrated } from '../../_lib/store'
+import type { TxKind } from '../../_lib/types'
 
 export default function TransactionsPage() {
   const db = useDB()

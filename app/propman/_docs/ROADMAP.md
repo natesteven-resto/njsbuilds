@@ -33,18 +33,26 @@ Principles:
 - Settings: rent grace period (days before rent shows as late).
 
 ## Next
-### Phase 2: accounts, sync, tenant login (the big one)
-Everything in PropMan today lives in one browser. Tenant login, receipts, and using it from your phone *and*
-your laptop all need a real backend.
-- Supabase: `_docs/supabase-schema.sql` (needs updating for tenants / issues / reminders). RLS by `owner_id`.
-- Landlord auth: magic link (+ Apple sign-in for the iOS app).
-- **Tenant portal** at `/propman/portal`: tenant signs in by magic link sent to the email on their tenant record.
-  They see their lease, balance, payment history; submit maintenance requests (with photos), which land as issues
-  on the landlord's Today. RLS: a tenant can read only their own tenant row, their unit's issues, their payments.
-- Storage adapter: `_lib/store.ts` keeps the same action API; persistence moves to Supabase with an offline queue.
-  One tap "move my local books to my account".
-- **Receipts**: photo/PDF attachments on transactions and issues → Supabase Storage.
-- Route guard like Film Room's middleware, scoped to `/propman`.
+### Phase 2: accounts, sync, tenant login (built 2026-12-02, waiting on the Supabase project)
+Built; switches on once the PropMan Supabase project exists and its keys are set. Steps: [SETUP.md](./SETUP.md).
+- Own Supabase project (`NEXT_PUBLIC_PROPMAN_SUPABASE_*`); refuses the site's or Film Room's project.
+- Schema + row level security in `supabase-schema.sql`. Every cross-record link is a composite FK with `book_id`,
+  so nothing can point into another landlord's books. Tenants have **no** table access; they use `portal_*`
+  functions only. `schema-test.mjs` checks all of this (47 checks).
+- Magic-link sign-in for landlords (`/propman/login`) and tenants (`/propman/portal/login`), PKCE callback at
+  `/propman/auth/callback`. Tenants are linked to their tenant record by confirmed email (`portal_claim`).
+- Sync (`_lib/cloud.ts`): signed-in landlords load their books from the cloud; every change is diffed into row
+  upserts/deletes and saved in the background. Refreshes on focus and every minute (tenant requests show up).
+  Settings → Account: move this device's books up, start fresh, retry after an error, sign out.
+- **Tenant portal** (`/propman/portal`): this month's balance, rent and due day, lease and deposit, payment
+  history, maintenance requests (with urgent flag) and a message thread per request. Requests land on the
+  landlord's Today. Landlord notes are private unless "Share with tenant" is ticked.
+- Tenant page: portal status + Text / Email invite.
+
+Still to do in Phase 2:
+- Receipts and photos: the `attachments` table and private `propman` storage bucket are in the schema; UI not built.
+- Realtime instead of 60-second refresh.
+- Tenant-side photo upload on requests.
 
 ### Phase 3: money in and out
 - **Banking (sort of)**: CSV import from the bank first (match rows → properties/categories with payee rules),

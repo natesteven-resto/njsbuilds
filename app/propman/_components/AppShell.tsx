@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeftRight, BellRing, Building2, CalendarClock, ChartColumn, DoorOpen, Menu, Plus, Receipt, Settings, Sun, Users, Wallet, Wrench, type LucideIcon } from 'lucide-react'
 import { buildAgenda } from '../_lib/agenda'
+import { startCloud, useCloudStatus } from '../_lib/cloud'
 import { loadSampleIfEmpty, useDB } from '../_lib/store'
 import type { Issue, Reminder, Tenant, Transaction } from '../_lib/types'
 import { IssueForm } from './IssueForm'
@@ -72,6 +73,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     toast: showToast,
   }), [showToast])
 
+  // Accounts: load the signed-in landlord's books from the cloud (no-op when accounts aren't set up).
+  useEffect(() => { void startCloud() }, [])
+  const cloud = useCloudStatus()
+
   // Deep links: ?demo=1 seeds the sample portfolio into empty books; ?new=1 opens the transaction sheet
   // (handy for a home-screen shortcut or the iPhone app's quick action).
   useEffect(() => {
@@ -135,7 +140,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Plus /> Add <span className="db-kbd" style={{ marginLeft: 4, color: 'inherit', borderColor: 'rgba(0,0,0,.25)', background: 'rgba(0,0,0,.1)' }}>N</span>
             </button>
             <div className="db-faint" style={{ fontSize: 11.5, padding: '0 6px', lineHeight: 1.4 }}>
-              {db.settings.businessName}<br />Data stays on this device.
+              {db.settings.businessName}<br />
+              {cloud.state === 'synced' || cloud.state === 'saving'
+                ? <Link href="/propman/settings" style={{ color: 'inherit' }}>{cloud.state === 'saving' ? 'Saving…' : 'Synced'} &middot; {cloud.email}</Link>
+                : cloud.state === 'error'
+                  ? <Link href="/propman/settings" style={{ color: 'var(--db-expense)' }}>Not saved, tap to fix</Link>
+                  : cloud.state === 'signed-out' || cloud.state === 'no-books'
+                    ? <Link href={cloud.state === 'signed-out' ? '/propman/login' : '/propman/settings'} style={{ color: 'inherit' }}>Data stays on this device. Sign in to sync</Link>
+                    : 'Data stays on this device.'}
             </div>
           </div>
         </nav>
@@ -148,6 +160,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Link>
             <span className="db-sub" style={{ fontSize: 12.5, maxWidth: '50%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{db.settings.businessName}</span>
           </div>
+          {cloud.state === 'tenant' && (
+            <div className="db-card db-card-pad" style={{ maxWidth: 1180, margin: '0 auto 16px', display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+              <span>You&rsquo;re signed in as a tenant ({cloud.email}).</span>
+              <Link href="/propman/portal" className="db-btn db-btn-primary db-btn-sm">Go to your tenant portal</Link>
+            </div>
+          )}
           <div className="db-wrap">{children}</div>
         </main>
 

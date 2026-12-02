@@ -3,14 +3,14 @@
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
-import { Sparkline } from '../_components/Charts'
-import { EmptyState } from '../_components/EmptyState'
-import { PropertyForm } from '../_components/PropertyForm'
-import { lastNMonths, rangeFor } from '../_lib/dates'
-import { fmtMoney } from '../_lib/money'
-import { filterTx, monthlyRentRoll, monthlySeries, occupancy, totals } from '../_lib/reports'
-import { useDB, useHydrated } from '../_lib/store'
-import { PROPERTY_TYPES } from '../_lib/types'
+import { Sparkline } from '../../_components/Charts'
+import { EmptyState } from '../../_components/EmptyState'
+import { PropertyForm } from '../../_components/PropertyForm'
+import { lastNMonths, rangeFor } from '../../_lib/dates'
+import { fmtMoney } from '../../_lib/money'
+import { filterTx, monthlyRentRoll, monthlySeries, occupancy, totals } from '../../_lib/reports'
+import { useDB, useHydrated } from '../../_lib/store'
+import { PROPERTY_TYPES } from '../../_lib/types'
 
 export default function PropertiesPage() {
   const db = useDB()

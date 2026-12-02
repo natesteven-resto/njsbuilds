@@ -4,14 +4,16 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useMemo } from 'react'
 import { ChevronLeft, Mail, MessageSquare, Pencil, Phone, Plus, Wrench } from 'lucide-react'
-import { TxList } from '../../_components/TxList'
-import { useUI } from '../../_components/ui'
-import { initials, tenantLabel } from '../../_lib/agenda'
-import { daysBetween, fmtDate, monthKey, relDay, today } from '../../_lib/dates'
-import { fmtMoney } from '../../_lib/money'
-import { isCurrentTenant, rentLines } from '../../_lib/reports'
-import { useDB, useHydrated } from '../../_lib/store'
-import { ISSUE_STATUSES } from '../../_lib/types'
+import { TxList } from '../../../_components/TxList'
+import { useUI } from '../../../_components/ui'
+import { initials, tenantLabel } from '../../../_lib/agenda'
+import { daysBetween, fmtDate, monthKey, relDay, today } from '../../../_lib/dates'
+import { fmtMoney } from '../../../_lib/money'
+import { isCurrentTenant, rentLines } from '../../../_lib/reports'
+import { useDB, useHydrated } from '../../../_lib/store'
+import { useCloudStatus } from '../../../_lib/cloud'
+import type { Tenant } from '../../../_lib/types'
+import { ISSUE_STATUSES } from '../../../_lib/types'
 
 export default function TenantDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -111,7 +113,7 @@ export default function TenantDetailPage() {
             <dt>Email</dt><dd>{tenant.email || <span className="db-faint">—</span>}</dd>
             <dt>Notes</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{tenant.notes || <span className="db-faint">None</span>}</dd>
           </dl>
-          <div className="db-help" style={{ marginTop: 14 }}>Tenant portal (pay rent, send requests) is coming with accounts.</div>
+          <PortalInvite tenant={tenant} />
         </div>
         <div className="db-card db-card-pad">
           <div className="db-card-head">
@@ -147,4 +149,25 @@ function ordinal(n: number): string {
   const s = ['th', 'st', 'nd', 'rd']
   const v = n % 100
   return n + (s[(v - 20) % 10] || s[v] || s[0])
+}
+
+function PortalInvite({ tenant }: { tenant: Tenant }) {
+  const cloud = useCloudStatus()
+  if (cloud.state !== 'synced' && cloud.state !== 'saving') {
+    return <div className="db-help" style={{ marginTop: 14 }}>Sign in (Settings) to give tenants a portal for repair requests and their lease.</div>
+  }
+  if (tenant.portalLinked) return <div className="db-help" style={{ marginTop: 14 }}><span className="db-income">●</span> Using the tenant portal.</div>
+  if (!tenant.email) return <div className="db-help" style={{ marginTop: 14 }}>Add their email to invite them to the tenant portal.</div>
+  const url = window.location.origin + '/propman/portal'
+  const msg = 'Hi ' + tenant.name.split(' ')[0] + ', you can now send repair requests and see your lease here: ' + url + ' (sign in with ' + tenant.email + ').'
+  const tel = tenant.phone.replace(/[^\d+]/g, '')
+  return (
+    <div style={{ marginTop: 14, display: 'grid', gap: 8 }}>
+      <div className="db-help">Not on the tenant portal yet. Send them the link; they sign in with {tenant.email}.</div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        {tel && <a className="db-btn db-btn-sm" href={'sms:' + tel + '?&body=' + encodeURIComponent(msg)}>Text invite</a>}
+        <a className="db-btn db-btn-sm" href={'mailto:' + tenant.email + '?subject=' + encodeURIComponent('Your tenant portal') + '&body=' + encodeURIComponent(msg)}>Email invite</a>
+      </div>
+    </div>
+  )
 }

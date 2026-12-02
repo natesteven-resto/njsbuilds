@@ -1,95 +1,383 @@
--- PropMan — Supabase schema (Phase 2). Mirrors app/propman/_lib/types.ts.
--- Money is integer cents. Dates are DATE (local calendar day, no timezone games).
+-- PropMan — Supabase schema (Phase 2). Run once in the SQL editor of the PropMan Supabase project
+-- (its own project, not Film Room's). Mirrors app/propman/_lib/types.ts.
+--
+-- Money is integer cents. Dates are DATE (local calendar day). Ids are text so records created
+-- offline in the browser (crypto.randomUUID) keep their ids when they sync.
+--
+-- Who can see what:
+--   Landlord  owns a `books` row. Full read/write on everything under their books.
+--   Tenant    is a signed-in user whose verified email matches a `tenants` row. They get NO table
+--             access. Everything goes through portal_* functions, which only return their own lease,
+--             balance, payments, and issues (with non-internal notes), and only let them open issues
+--             and add notes for their own unit.
+--
+-- Every link between records (unit → property, tenant → unit, transaction → issue …) is a composite
+-- foreign key that includes book_id, so a record can never point into someone else's books.
 
-create extension if not exists "pgcrypto";
 
-create type property_type as enum ('single', 'multi', 'condo', 'commercial', 'land', 'other');
-create type tx_kind as enum ('income', 'expense');
+-- ── Tables ────────────────────────────────────────────────────────────────
 
 create table public.books (
-  id uuid primary key default gen_random_uuid(),
-  owner_id uuid not null references auth.users(id) on delete cascade,
+  id text primary key default gen_random_uuid()::text,
+  owner_id uuid not null unique references auth.users(id) on delete cascade,
   business_name text not null default 'My Rentals',
   accounts text[] not null default array['Checking', 'Credit card', 'Cash'],
+  grace_days int not null default 5 check (grace_days between 0 and 28),
   created_at timestamptz not null default now()
 );
 
 create table public.properties (
-  id uuid primary key default gen_random_uuid(),
-  book_id uuid not null references public.books(id) on delete cascade,
+  id text primary key,
+  book_id text not null references public.books(id) on delete cascade,
   name text not null,
   address text not null default '',
   city text not null default '',
   state text not null default '',
   zip text not null default '',
-  type property_type not null default 'single',
+  type text not null default 'single' check (type in ('single', 'multi', 'condo', 'commercial', 'land', 'other')),
   color text not null default '#f0b429',
   purchase_price bigint,
   purchase_date date,
   archived boolean not null default false,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  unique (id, book_id)
 );
 
 create table public.units (
-  id uuid primary key default gen_random_uuid(),
-  property_id uuid not null references public.properties(id) on delete cascade,
+  id text primary key,
+  book_id text not null references public.books(id) on delete cascade,
+  property_id text not null,
   label text not null,
-  rent bigint not null default 0,
-  tenant text not null default '',
+  rent bigint not null default 0 check (rent >= 0),
+  sort int not null default 0,
+  unique (id, book_id),
+  unique (id, property_id),
+  foreign key (property_id, book_id) references public.properties(id, book_id) on delete cascade
+);
+
+create table public.tenants (
+  id text primary key,
+  book_id text not null references public.books(id) on delete cascade,
+  property_id text not null,
+  unit_id text not null,
+  name text not null,
+  email text not null default '',
+  phone text not null default '',
   lease_start date,
   lease_end date,
-  sort int not null default 0
+  due_day int not null default 1 check (due_day between 1 and 28),
+  deposit bigint,
+  move_out date,
+  notes text not null default '',
+  -- Set when the tenant signs in to the portal with this email (see portal_claim()).
+  user_id uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  unique (id, book_id),
+  foreign key (property_id, book_id) references public.properties(id, book_id) on delete cascade,
+  foreign key (unit_id, book_id) references public.units(id, book_id) on delete cascade,
+  foreign key (unit_id, property_id) references public.units(id, property_id) on delete cascade
+);
+
+create table public.issues (
+  id text primary key,
+  book_id text not null references public.books(id) on delete cascade,
+  property_id text not null,
+  unit_id text,
+  tenant_id text,
+  kind text not null default 'repair' check (kind in ('repair', 'incident', 'complaint', 'inspection', 'turnover', 'other')),
+  title text not null check (length(title) between 1 and 200),
+  details text not null default '' check (length(details) <= 5000),
+  priority text not null default 'normal' check (priority in ('low', 'normal', 'urgent')),
+  status text not null default 'open' check (status in ('open', 'scheduled', 'waiting', 'done')),
+  reported_on date not null default current_date,
+  scheduled_for date,
+  vendor text not null default '',
+  resolved_on date,
+  -- 'landlord' or 'tenant': who opened it (tenant requests show up on the landlord's Today).
+  opened_by text not null default 'landlord' check (opened_by in ('landlord', 'tenant')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (id, book_id),
+  foreign key (property_id, book_id) references public.properties(id, book_id) on delete cascade,
+  foreign key (unit_id, book_id) references public.units(id, book_id) on delete set null (unit_id),
+  foreign key (tenant_id, book_id) references public.tenants(id, book_id) on delete set null (tenant_id)
+);
+
+create table public.issue_notes (
+  id text primary key default gen_random_uuid()::text,
+  issue_id text not null,
+  book_id text not null references public.books(id) on delete cascade,
+  author text not null default 'landlord' check (author in ('landlord', 'tenant')),
+  -- Internal notes are never shown to the tenant.
+  internal boolean not null default true,
+  text text not null check (length(text) between 1 and 5000),
+  at timestamptz not null default now(),
+  foreign key (issue_id, book_id) references public.issues(id, book_id) on delete cascade
 );
 
 -- Chart of accounts is code (categories.ts); category_id is the string id, validated in the app.
 create table public.transactions (
-  id uuid primary key default gen_random_uuid(),
-  book_id uuid not null references public.books(id) on delete cascade,
-  property_id uuid not null references public.properties(id) on delete cascade,
-  unit_id uuid references public.units(id) on delete set null,
+  id text primary key,
+  book_id text not null references public.books(id) on delete cascade,
+  property_id text not null,
+  unit_id text,
+  issue_id text,
   date date not null,
-  kind tx_kind not null,
+  kind text not null check (kind in ('income', 'expense')),
   category_id text not null,
   amount bigint not null check (amount > 0),
   payee text not null default '',
   memo text not null default '',
   account text not null default '',
-  receipt_path text,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  unique (id, book_id),
+  foreign key (property_id, book_id) references public.properties(id, book_id) on delete cascade,
+  foreign key (unit_id, book_id) references public.units(id, book_id) on delete set null (unit_id),
+  foreign key (issue_id, book_id) references public.issues(id, book_id) on delete set null (issue_id)
+);
+
+create table public.reminders (
+  id text primary key,
+  book_id text not null references public.books(id) on delete cascade,
+  property_id text,
+  unit_id text,
+  title text not null,
+  due date not null,
+  repeat text not null default 'none' check (repeat in ('none', 'monthly', 'quarterly', 'semiannual', 'yearly')),
+  notes text not null default '',
+  completed date[] not null default '{}',
+  created_at timestamptz not null default now(),
+  foreign key (property_id, book_id) references public.properties(id, book_id) on delete cascade,
+  foreign key (unit_id, book_id) references public.units(id, book_id) on delete set null (unit_id)
+);
+
+-- Receipts and photos. Files live in the private `propman` storage bucket under <book_id>/...
+create table public.attachments (
+  id text primary key default gen_random_uuid()::text,
+  book_id text not null references public.books(id) on delete cascade,
+  transaction_id text,
+  issue_id text,
+  path text not null,
+  name text not null default '',
+  mime text not null default '',
+  size bigint not null default 0,
+  uploaded_by text not null default 'landlord' check (uploaded_by in ('landlord', 'tenant')),
+  created_at timestamptz not null default now(),
+  check (transaction_id is not null or issue_id is not null),
+  check (split_part(path, '/', 1) = book_id),
+  foreign key (transaction_id, book_id) references public.transactions(id, book_id) on delete cascade,
+  foreign key (issue_id, book_id) references public.issues(id, book_id) on delete cascade
 );
 
 create index on public.properties (book_id);
 create index on public.units (property_id);
+create index on public.tenants (book_id);
+create index on public.tenants (user_id);
+create index on public.tenants (lower(email));
+create index on public.issues (book_id, status);
+create index on public.issues (tenant_id);
+create index on public.issue_notes (issue_id);
 create index on public.transactions (book_id, date desc);
 create index on public.transactions (property_id, date desc);
+create index on public.reminders (book_id, due);
+create index on public.attachments (book_id);
 
--- Row level security: a user sees only their own books.
+-- ── Helpers (security definer so policies don't recurse through RLS) ──────
+
+create or replace function public.my_book_id() returns text
+language sql stable security definer set search_path = public as $$
+  select id from public.books where owner_id = auth.uid()
+$$;
+
+create or replace function public.is_my_book(b text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.books where id = b and owner_id = auth.uid())
+$$;
+
+-- Tenant rows linked to the signed-in user that are still current.
+create or replace function public.my_tenant_ids() returns setof text
+language sql stable security definer set search_path = public as $$
+  select id from public.tenants
+  where user_id = auth.uid() and (move_out is null or move_out > current_date)
+$$;
+
+-- ── Row level security ────────────────────────────────────────────────────
+
 alter table public.books enable row level security;
 alter table public.properties enable row level security;
 alter table public.units enable row level security;
+alter table public.tenants enable row level security;
+alter table public.issues enable row level security;
+alter table public.issue_notes enable row level security;
 alter table public.transactions enable row level security;
+alter table public.reminders enable row level security;
+alter table public.attachments enable row level security;
 
-create policy "own books" on public.books for all
+-- Landlord: everything in their own books.
+create policy "landlord books" on public.books for all to authenticated
   using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+create policy "landlord properties" on public.properties for all to authenticated
+  using (public.is_my_book(book_id)) with check (public.is_my_book(book_id));
+create policy "landlord units" on public.units for all to authenticated
+  using (public.is_my_book(book_id)) with check (public.is_my_book(book_id));
+create policy "landlord tenants" on public.tenants for all to authenticated
+  using (public.is_my_book(book_id)) with check (public.is_my_book(book_id));
+create policy "landlord issues" on public.issues for all to authenticated
+  using (public.is_my_book(book_id)) with check (public.is_my_book(book_id));
+create policy "landlord issue notes" on public.issue_notes for all to authenticated
+  using (public.is_my_book(book_id)) with check (public.is_my_book(book_id));
+create policy "landlord transactions" on public.transactions for all to authenticated
+  using (public.is_my_book(book_id)) with check (public.is_my_book(book_id));
+create policy "landlord reminders" on public.reminders for all to authenticated
+  using (public.is_my_book(book_id)) with check (public.is_my_book(book_id));
+create policy "landlord attachments" on public.attachments for all to authenticated
+  using (public.is_my_book(book_id)) with check (public.is_my_book(book_id));
 
-create policy "own properties" on public.properties for all
-  using (exists (select 1 from public.books b where b.id = book_id and b.owner_id = auth.uid()))
-  with check (exists (select 1 from public.books b where b.id = book_id and b.owner_id = auth.uid()));
+-- Tenants get no table policies at all: everything they see or do goes through portal_* functions below.
 
-create policy "own units" on public.units for all
-  using (exists (select 1 from public.properties p join public.books b on b.id = p.book_id where p.id = property_id and b.owner_id = auth.uid()))
-  with check (exists (select 1 from public.properties p join public.books b on b.id = p.book_id where p.id = property_id and b.owner_id = auth.uid()));
+grant select, insert, update, delete on
+  public.books, public.properties, public.units, public.tenants, public.issues,
+  public.issue_notes, public.transactions, public.reminders, public.attachments
+  to authenticated;
+-- Nothing for anon.
+revoke all on
+  public.books, public.properties, public.units, public.tenants, public.issues,
+  public.issue_notes, public.transactions, public.reminders, public.attachments
+  from anon;
 
-create policy "own transactions" on public.transactions for all
-  using (exists (select 1 from public.books b where b.id = book_id and b.owner_id = auth.uid()))
-  with check (exists (select 1 from public.books b where b.id = book_id and b.owner_id = auth.uid()));
+-- ── Tenant portal functions ───────────────────────────────────────────────
 
--- Remember: grant select on <tables> to anon, authenticated; after running in the SQL editor.
-grant select, insert, update, delete on public.books, public.properties, public.units, public.transactions to authenticated;
+-- Link the signed-in user to tenant rows with the same (verified) email. Called after portal sign-in.
+-- Only links rows nobody has claimed yet, and only for current tenancies.
+create or replace function public.portal_claim() returns int
+language plpgsql security definer set search_path = public, auth as $$
+declare
+  em text := lower(coalesce(auth.jwt() ->> 'email', ''));
+  n int;
+begin
+  if auth.uid() is null or em = '' then return 0; end if;
+  -- Only a confirmed email can claim a tenancy (magic link sign-in confirms it).
+  if not exists (select 1 from auth.users where id = auth.uid() and email_confirmed_at is not null and lower(email) = em) then
+    return 0;
+  end if;
+  update public.tenants
+     set user_id = auth.uid()
+   where user_id is null and lower(email) = em and email <> ''
+     and (move_out is null or move_out > current_date);
+  get diagnostics n = row_count;
+  return n;
+end $$;
 
--- P&L by property, straight from SQL (handy for the CPA share link later).
-create or replace view public.pl_by_property as
-select t.book_id, t.property_id, date_trunc('month', t.date)::date as month, t.kind, t.category_id, sum(t.amount) as amount
-from public.transactions t
-group by 1, 2, 3, 4, 5;
+-- What a tenant sees on their home screen. Only safe fields: no purchase price, no other tenants.
+create or replace function public.portal_home()
+returns table (
+  tenant_id text, tenant_name text, property_name text, address text, city text, state text, zip text,
+  unit_label text, single_unit boolean, rent bigint, due_day int, lease_start date, lease_end date, deposit bigint,
+  landlord_name text, paid_this_month bigint
+)
+language sql stable security definer set search_path = public as $$
+  select t.id, t.name, p.name, p.address, p.city, p.state, p.zip,
+         u.label, (select count(*) = 1 from public.units x where x.property_id = p.id), u.rent, t.due_day,
+         t.lease_start, t.lease_end, t.deposit, b.business_name,
+         coalesce((
+           select sum(tx.amount) from public.transactions tx
+           where tx.property_id = t.property_id and tx.kind = 'income' and tx.category_id = 'rent'
+             and date_trunc('month', tx.date) = date_trunc('month', current_date)
+             and (tx.unit_id = t.unit_id or (tx.unit_id is null and (select count(*) = 1 from public.units x where x.property_id = p.id)))
+         ), 0)::bigint
+  from public.tenants t
+  join public.properties p on p.id = t.property_id
+  join public.units u on u.id = t.unit_id
+  join public.books b on b.id = t.book_id
+  where t.id in (select public.my_tenant_ids())
+$$;
+
+-- A tenant's own payment history (money in for their unit during their tenancy).
+create or replace function public.portal_payments(p_tenant_id text)
+returns table (id text, date date, category_id text, amount bigint, memo text)
+language sql stable security definer set search_path = public as $$
+  select tx.id, tx.date, tx.category_id, tx.amount, tx.memo
+  from public.tenants t
+  join public.transactions tx on tx.property_id = t.property_id
+  where t.id = p_tenant_id and t.id in (select public.my_tenant_ids())
+    and tx.kind = 'income'
+    and tx.category_id in ('rent', 'late_fees', 'pet_fees', 'other_income', 'deposit_received')
+    and (tx.unit_id = t.unit_id or (tx.unit_id is null and (select count(*) = 1 from public.units x where x.property_id = t.property_id)))
+    and (t.lease_start is null or tx.date >= t.lease_start)
+  order by tx.date desc
+  limit 120
+$$;
+
+-- A tenant's requests and the conversation on them (internal landlord notes excluded).
+create or replace function public.portal_issues(p_tenant_id text)
+returns table (id text, title text, details text, kind text, status text, reported_on date, scheduled_for date, resolved_on date, notes jsonb)
+language sql stable security definer set search_path = public as $$
+  select i.id, i.title, i.details, i.kind, i.status, i.reported_on, i.scheduled_for, i.resolved_on,
+         coalesce((
+           select jsonb_agg(jsonb_build_object('at', n.at, 'author', n.author, 'text', n.text) order by n.at)
+           from public.issue_notes n where n.issue_id = i.id and not n.internal
+         ), '[]'::jsonb)
+  from public.issues i
+  where i.tenant_id = p_tenant_id and p_tenant_id in (select public.my_tenant_ids())
+  order by i.reported_on desc, i.created_at desc
+  limit 100
+$$;
+
+-- Tenant submits a maintenance request for their own unit. Lands as an open issue on the landlord's Today.
+create or replace function public.portal_open_issue(p_tenant_id text, p_title text, p_details text, p_kind text default 'repair', p_urgent boolean default false)
+returns text
+language plpgsql security definer set search_path = public as $$
+declare
+  t public.tenants%rowtype;
+  new_id text := gen_random_uuid()::text;
+begin
+  select * into t from public.tenants where id = p_tenant_id and id in (select public.my_tenant_ids());
+  if not found then raise exception 'not your tenancy' using errcode = '42501'; end if;
+  if coalesce(trim(p_title), '') = '' then raise exception 'title required' using errcode = '22023'; end if;
+  if p_kind not in ('repair', 'incident', 'complaint', 'other') then p_kind := 'repair'; end if;
+  -- Rate limit: 10 requests per tenant per day.
+  if (select count(*) from public.issues where tenant_id = t.id and opened_by = 'tenant' and created_at > now() - interval '1 day') >= 10 then
+    raise exception 'too many requests today' using errcode = '54000';
+  end if;
+  insert into public.issues (id, book_id, property_id, unit_id, tenant_id, kind, title, details, priority, status, opened_by)
+  values (new_id, t.book_id, t.property_id, t.unit_id, t.id, p_kind, left(trim(p_title), 200), left(coalesce(p_details, ''), 5000),
+          case when p_urgent then 'urgent' else 'normal' end, 'open', 'tenant');
+  return new_id;
+end $$;
+
+-- Tenant adds a message to one of their own issues.
+create or replace function public.portal_add_note(p_issue_id text, p_text text)
+returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  i public.issues%rowtype;
+begin
+  select * into i from public.issues where id = p_issue_id and tenant_id in (select public.my_tenant_ids());
+  if not found then raise exception 'not your issue' using errcode = '42501'; end if;
+  if coalesce(trim(p_text), '') = '' then raise exception 'text required' using errcode = '22023'; end if;
+  insert into public.issue_notes (issue_id, book_id, author, internal, text)
+  values (i.id, i.book_id, 'tenant', false, left(trim(p_text), 5000));
+  update public.issues set updated_at = now() where id = i.id;
+end $$;
+
+revoke all on function public.portal_claim(), public.portal_home(), public.portal_payments(text),
+  public.portal_issues(text), public.portal_open_issue(text, text, text, text, boolean), public.portal_add_note(text, text),
+  public.my_book_id(), public.is_my_book(text), public.my_tenant_ids() from public, anon;
+grant execute on function public.portal_claim(), public.portal_home(), public.portal_payments(text),
+  public.portal_issues(text), public.portal_open_issue(text, text, text, text, boolean), public.portal_add_note(text, text),
+  public.my_book_id(), public.is_my_book(text), public.my_tenant_ids() to authenticated;
+
+-- ── Storage: private bucket for receipts and photos ───────────────────────
+insert into storage.buckets (id, name, public) values ('propman', 'propman', false)
+on conflict (id) do nothing;
+
+create policy "landlord files" on storage.objects for all to authenticated
+  using (bucket_id = 'propman' and public.is_my_book((storage.foldername(name))[1]))
+  with check (bucket_id = 'propman' and public.is_my_book((storage.foldername(name))[1]));
+
+-- ── Housekeeping ──────────────────────────────────────────────────────────
+create or replace function public.touch_updated_at() returns trigger language plpgsql as $$
+begin new.updated_at = now(); return new; end $$;
+create trigger issues_touch before update on public.issues for each row execute function public.touch_updated_at();
+create trigger transactions_touch before update on public.transactions for each row execute function public.touch_updated_at();

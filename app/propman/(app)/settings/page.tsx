@@ -1,11 +1,12 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { Cloud, Download, Plus, RotateCcw, Smartphone, Sparkles, Trash2, Upload } from 'lucide-react'
-import { useUI } from '../_components/ui'
-import { downloadText } from '../_lib/csv'
-import { today } from '../_lib/dates'
-import { exportJSON, importJSON, loadSample, resetDB, updateSettings, useDB, useHydrated } from '../_lib/store'
+import { Download, Plus, RotateCcw, Smartphone, Sparkles, Trash2, Upload } from 'lucide-react'
+import { AccountCard } from '../../_components/AccountCard'
+import { useUI } from '../../_components/ui'
+import { downloadText } from '../../_lib/csv'
+import { today } from '../../_lib/dates'
+import { exportJSON, importJSON, loadSample, resetDB, updateSettings, useDB, useHydrated } from '../../_lib/store'
 
 export default function SettingsPage() {
   const db = useDB()
@@ -35,7 +36,7 @@ export default function SettingsPage() {
   }
 
   const hasData = db.properties.length > 0 || db.transactions.length > 0
-  const bytes = typeof window !== 'undefined' ? (window.localStorage.getItem('njs:propman:v1')?.length ?? 0) : 0
+  const bytes = typeof window !== 'undefined' ? JSON.stringify(db).length : 0
 
   return (
     <div className="db-page" style={{ maxWidth: 720 }}>
@@ -43,6 +44,8 @@ export default function SettingsPage() {
         <h1 className="db-h1 db-display">Settings</h1>
         <div className="db-sub">Business, accounts and your data.</div>
       </div>
+
+      <AccountCard />
 
       <div className="db-card db-card-pad" style={{ display: 'grid', gap: 12 }}>
         <h2 className="db-h2">Business</h2>
@@ -77,7 +80,7 @@ export default function SettingsPage() {
       <div className="db-card db-card-pad" style={{ display: 'grid', gap: 12 }}>
         <div>
           <h2 className="db-h2">Your data</h2>
-          <div className="db-sub db-num">{db.properties.length} properties &middot; {db.transactions.length} transactions &middot; {(bytes / 1024).toFixed(1)} KB, stored in this browser only.</div>
+          <div className="db-sub db-num">{db.properties.length} properties &middot; {db.transactions.length} transactions &middot; {(bytes / 1024).toFixed(1)} KB in this browser.</div>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           <button type="button" className="db-btn" onClick={() => { downloadText('propman-backup-' + today() + '.json', exportJSON(), 'application/json'); toast('Backup downloaded') }} disabled={!hasData}><Download /> Export backup</button>
@@ -103,7 +106,6 @@ export default function SettingsPage() {
       <div className="db-card db-card-pad" style={{ display: 'grid', gap: 10 }}>
         <h2 className="db-h2">What&rsquo;s next</h2>
         <div style={{ display: 'grid', gap: 8 }}>
-          <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}><Cloud size={18} className="db-brandc" style={{ marginTop: 2, flex: 'none' }} /><div><b>Accounts &amp; sync</b><div className="db-sub">Sign in once, same books on every device. Share read-only with your CPA.</div></div></div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}><Smartphone size={18} className="db-brandc" style={{ marginTop: 2, flex: 'none' }} /><div><b>iPhone app</b><div className="db-sub">Snap a receipt at Home Depot, tag the property, done.</div></div></div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}><Download size={18} className="db-brandc" style={{ marginTop: 2, flex: 'none' }} /><div><b>Bank import</b><div className="db-sub">Pull transactions from your bank and categorize with one tap per row.</div></div></div>
         </div>

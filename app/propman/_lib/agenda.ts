@@ -86,6 +86,8 @@ export function buildAgenda(db: DB, on: string = today()): AgendaItem[] {
       const until = daysBetween(on, i.scheduledFor)
       if (until < 0) { tone = 'urgent'; detail += ' · was scheduled ' + relDay(i.scheduledFor, on) + ' — did it happen?' }
       else if (until <= 2) { tone = 'soon'; detail += ' · scheduled ' + relDay(i.scheduledFor, on) + (i.vendor ? ' with ' + i.vendor : '') }
+    } else if (i.openedBy === 'tenant' && i.status === 'open' && age <= 2) {
+      tone = i.priority === 'urgent' ? 'urgent' : 'soon'; detail += ' \u00b7 new request from ' + (db.tenants.find((t) => t.id === i.tenantId)?.name ?? 'tenant')
     } else if (i.priority === 'urgent') {
       tone = 'urgent'; detail += ' · urgent · reported ' + relDay(i.reportedOn, on)
     } else if (i.status === 'open') {

@@ -18,9 +18,14 @@ function emit() {
   for (const l of listeners) l()
 }
 
+/** Where the in-browser copy lives: the local books, or a per-account cache when signed in. */
+let storageKey = STORAGE_KEY
+/** Set by the cloud module while signed in; receives every change so it can be pushed. */
+let onChange: ((prev: DB, next: DB) => void) | null = null
+
 function persist() {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(db))
+    window.localStorage.setItem(storageKey, JSON.stringify(db))
   } catch {
     // Quota or private mode — keep going in memory.
   }
@@ -54,7 +59,10 @@ function normalize(raw: unknown): DB | null {
     properties,
     tenants,
     transactions: r.transactions,
-    issues: Array.isArray(r.issues) ? r.issues : [],
+    issues: (Array.isArray(r.issues) ? r.issues : []).map((i) => ({
+      ...i,
+      notes: (i.notes ?? []).map((n, k) => (n.id ? n : { ...n, id: i.id + ':n' + k + ':' + n.at })),
+    })),
     reminders: Array.isArray(r.reminders) ? r.reminders : [],
     settings: { ...base.settings, ...(r.settings ?? {}) },
   }
@@ -93,7 +101,7 @@ function subscribe(l: () => void) {
     queueMicrotask(emit)
   }
   const onStorage = (e: StorageEvent) => {
-    if (e.key !== STORAGE_KEY || !e.newValue) return
+    if (e.key !== storageKey || !e.newValue) return
     try {
       const parsed = normalize(JSON.parse(e.newValue))
       if (parsed) { db = parsed; emit() }
@@ -122,9 +130,62 @@ export function useHydrated(): boolean {
 }
 
 function set(next: DB) {
+  const prev = db
   db = next
   persist()
   emit()
+  onChange?.(prev, next)
+}
+
+export function getDB(): DB {
+  return db
+}
+
+/** Switch the app to an account's books (loaded from the cloud). Local books stay untouched in their own key. */
+export function enterCloud(userId: string, cloudDB: DB, listener: (prev: DB, next: DB) => void) {
+  storageKey = 'njs:propman:cloud:' + userId
+  hydrated = true
+  db = cloudDB
+  onChange = listener
+  persist()
+  emit()
+}
+
+/** Replace the books with a fresh copy from the cloud without echoing it back. */
+export function applyFromCloud(cloudDB: DB) {
+  db = cloudDB
+  persist()
+  emit()
+}
+
+/** Sign-out: back to this device's local books. */
+export function leaveCloud() {
+  onChange = null
+  storageKey = STORAGE_KEY
+  hydrated = false
+  db = EMPTY
+  loadOnce()
+  emit()
+}
+
+/** Read the device's local books (even while signed in), e.g. to move them into an account. */
+export function readLocalBooks(): DB | null {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY)
+    return raw ? normalize(JSON.parse(raw)) : null
+  } catch {
+    return null
+  }
+}
+
+/** Cached copy of an account's books, so the app opens instantly before the cloud answers. */
+export function readCloudCache(userId: string): DB | null {
+  try {
+    const raw = window.localStorage.getItem('njs:propman:cloud:' + userId)
+    return raw ? normalize(JSON.parse(raw)) : null
+  } catch {
+    return null
+  }
 }
 
 export function uid(): string {
@@ -141,7 +202,19 @@ export function addProperty(p: Omit<Property, 'id' | 'createdAt'>): Property {
 }
 
 export function updateProperty(id: string, patch: Partial<Property>) {
-  set({ ...db, properties: db.properties.map((p) => (p.id === id ? { ...p, ...patch, id } : p)) })
+  const before = db.properties.find((p) => p.id === id)
+  const keep = new Set((patch.units ?? before?.units ?? []).map((u) => u.id))
+  const removed = new Set((before?.units ?? []).map((u) => u.id).filter((u) => !keep.has(u)))
+  const drop = <T extends { unitId?: string }>(x: T): T => (x.unitId && removed.has(x.unitId) ? { ...x, unitId: undefined } : x)
+  set({
+    ...db,
+    properties: db.properties.map((p) => (p.id === id ? { ...p, ...patch, id } : p)),
+    // Same as the database: removing a unit removes its tenants and unlinks everything else.
+    tenants: removed.size ? db.tenants.filter((t) => !removed.has(t.unitId)) : db.tenants,
+    issues: removed.size ? db.issues.map(drop) : db.issues,
+    transactions: removed.size ? db.transactions.map(drop) : db.transactions,
+    reminders: removed.size ? db.reminders.map(drop) : db.reminders,
+  })
 }
 
 export function deleteProperty(id: string) {
@@ -188,10 +261,10 @@ export function updateIssue(id: string, patch: Partial<Issue>) {
   set({ ...db, issues: db.issues.map((i) => (i.id === id ? { ...i, ...patch, id, updatedAt: Date.now() } : i)) })
 }
 
-export function addIssueNote(id: string, text: string) {
+export function addIssueNote(id: string, text: string, shared = false) {
   const issue = db.issues.find((i) => i.id === id)
   if (!issue || !text.trim()) return
-  updateIssue(id, { notes: [...issue.notes, { at: Date.now(), text: text.trim() }] })
+  updateIssue(id, { notes: [...issue.notes, { id: uid(), at: Date.now(), text: text.trim(), author: 'landlord', shared }] })
 }
 
 export function deleteIssue(id: string) {

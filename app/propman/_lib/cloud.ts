@@ -1,0 +1,338 @@
+'use client'
+
+// Cloud sync for a landlord's books (Supabase). The app keeps working against the in-memory store;
+// this module loads the account's books into it, then pushes every change as row upserts/deletes.
+// Row level security on the server is what actually protects the data; nothing here is trusted.
+
+import { createBrowserClient } from '@supabase/ssr'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { useSyncExternalStore } from 'react'
+import { getPropManConfig } from '@/lib/propman-config'
+import { applyFromCloud, enterCloud, getDB, leaveCloud, readCloudCache } from './store'
+import { emptyDB, type DB, type Issue, type IssueNote, type Property, type Reminder, type Tenant, type Transaction } from './types'
+
+// ── Client ──────────────────────────────────────────────────────
+
+let client: SupabaseClient | null = null
+
+export function getSupabase(): SupabaseClient | null {
+  if (client) return client
+  const cfg = getPropManConfig()
+  if (!cfg) return null
+  client = createBrowserClient(cfg.url, cfg.anonKey)
+  return client
+}
+
+export function cloudConfigured(): boolean {
+  return getPropManConfig() !== null
+}
+
+// ── Status (tiny external store for the UI) ─────────────────────
+
+export type CloudState = 'off' | 'checking' | 'signed-out' | 'no-books' | 'tenant' | 'synced' | 'saving' | 'error'
+export interface CloudStatus { state: CloudState; email?: string; userId?: string; bookId?: string; error?: string }
+
+let status: CloudStatus = { state: 'checking' }
+const statusListeners = new Set<() => void>()
+function setStatus(next: CloudStatus) {
+  status = next
+  for (const l of statusListeners) l()
+}
+export function useCloudStatus(): CloudStatus {
+  return useSyncExternalStore(
+    (l) => { statusListeners.add(l); return () => { statusListeners.delete(l) } },
+    () => status,
+    () => status,
+  )
+}
+
+// ── Rows ────────────────────────────────────────────────────────
+
+type Row = Record<string, unknown> & { id: string }
+const TABLES = ['properties', 'units', 'tenants', 'issues', 'transactions', 'issue_notes', 'reminders'] as const
+type Table = (typeof TABLES)[number]
+type Rows = Record<Table, Row[]>
+
+const iso = (ms: number) => new Date(ms).toISOString()
+const ms = (s: unknown) => (typeof s === 'string' ? Date.parse(s) : Date.now())
+const n = <T,>(v: T | undefined | '') => (v === undefined || v === '' ? null : v)
+const d = (v: unknown) => (typeof v === 'string' && v ? v.slice(0, 10) : undefined)
+
+export function toRows(db: DB, bookId: string): Rows {
+  const issueOfTx = new Map<string, string>()
+  for (const i of db.issues) for (const t of i.transactionIds) issueOfTx.set(t, i.id)
+  return {
+    properties: db.properties.map((p) => ({
+      id: p.id, book_id: bookId, name: p.name, address: p.address, city: p.city, state: p.state, zip: p.zip, type: p.type,
+      color: p.color, purchase_price: n(p.purchasePrice), purchase_date: n(p.purchaseDate), archived: !!p.archived, created_at: iso(p.createdAt),
+    })),
+    units: db.properties.flatMap((p) => p.units.map((u, i) => ({ id: u.id, book_id: bookId, property_id: p.id, label: u.label, rent: u.rent, sort: i }))),
+    tenants: db.tenants.map((t) => ({
+      id: t.id, book_id: bookId, property_id: t.propertyId, unit_id: t.unitId, name: t.name, email: t.email, phone: t.phone,
+      lease_start: n(t.leaseStart), lease_end: n(t.leaseEnd), due_day: t.dueDay, deposit: n(t.deposit), move_out: n(t.moveOut),
+      notes: t.notes, created_at: iso(t.createdAt),
+    })),
+    issues: db.issues.map((i) => ({
+      id: i.id, book_id: bookId, property_id: i.propertyId, unit_id: n(i.unitId), tenant_id: n(i.tenantId), kind: i.kind, title: i.title,
+      details: i.details, priority: i.priority, status: i.status, reported_on: i.reportedOn, scheduled_for: n(i.scheduledFor), vendor: i.vendor,
+      resolved_on: n(i.resolvedOn), opened_by: i.openedBy ?? 'landlord', created_at: iso(i.createdAt),
+    })),
+    transactions: db.transactions.map((t) => ({
+      id: t.id, book_id: bookId, property_id: t.propertyId, unit_id: n(t.unitId), issue_id: issueOfTx.get(t.id) ?? null, date: t.date,
+      kind: t.kind, category_id: t.categoryId, amount: t.amount, payee: t.payee, memo: t.memo, account: t.account, created_at: iso(t.createdAt),
+    })),
+    issue_notes: db.issues.flatMap((i) => i.notes.map((x) => ({
+      id: x.id ?? i.id + ':' + x.at, issue_id: i.id, book_id: bookId, author: x.author ?? 'landlord',
+      internal: x.author === 'tenant' ? false : !x.shared, text: x.text, at: iso(x.at),
+    }))),
+    reminders: db.reminders.map((r) => ({
+      id: r.id, book_id: bookId, property_id: n(r.propertyId), unit_id: n(r.unitId), title: r.title, due: r.due, repeat: r.repeat,
+      notes: r.notes, completed: r.completed, created_at: iso(r.createdAt),
+    })),
+  }
+}
+
+interface BookRow { id: string; business_name: string; accounts: string[]; grace_days: number }
+
+export function fromRows(rows: Rows, book: BookRow, prev: DB): DB {
+  const units = new Map<string, Row[]>()
+  for (const u of rows.units) units.set(u.property_id as string, [...(units.get(u.property_id as string) ?? []), u])
+  const notes = new Map<string, Row[]>()
+  for (const x of rows.issue_notes) notes.set(x.issue_id as string, [...(notes.get(x.issue_id as string) ?? []), x])
+  const txOfIssue = new Map<string, string[]>()
+  for (const t of rows.transactions) if (t.issue_id) txOfIssue.set(t.issue_id as string, [...(txOfIssue.get(t.issue_id as string) ?? []), t.id])
+
+  const properties: Property[] = rows.properties.map((p) => ({
+    id: p.id, name: p.name as string, address: p.address as string, city: p.city as string, state: p.state as string, zip: p.zip as string,
+    type: p.type as Property['type'], color: p.color as string, purchasePrice: (p.purchase_price as number | null) ?? undefined,
+    purchaseDate: d(p.purchase_date), archived: !!p.archived, createdAt: ms(p.created_at),
+    units: (units.get(p.id) ?? []).sort((a, b) => (a.sort as number) - (b.sort as number)).map((u) => ({ id: u.id, label: u.label as string, rent: Number(u.rent) })),
+  }))
+  const tenants: Tenant[] = rows.tenants.map((t) => ({
+    id: t.id, propertyId: t.property_id as string, unitId: t.unit_id as string, name: t.name as string, email: t.email as string, phone: t.phone as string,
+    leaseStart: d(t.lease_start), leaseEnd: d(t.lease_end), dueDay: t.due_day as number, deposit: t.deposit == null ? undefined : Number(t.deposit),
+    moveOut: d(t.move_out), notes: t.notes as string, portalLinked: !!t.user_id, createdAt: ms(t.created_at),
+  }))
+  const issues: Issue[] = rows.issues.map((i) => ({
+    id: i.id, propertyId: i.property_id as string, unitId: (i.unit_id as string | null) ?? undefined, tenantId: (i.tenant_id as string | null) ?? undefined,
+    kind: i.kind as Issue['kind'], title: i.title as string, details: i.details as string, priority: i.priority as Issue['priority'], status: i.status as Issue['status'],
+    reportedOn: d(i.reported_on) ?? '', scheduledFor: d(i.scheduled_for), vendor: i.vendor as string, resolvedOn: d(i.resolved_on),
+    openedBy: i.opened_by as Issue['openedBy'], transactionIds: txOfIssue.get(i.id) ?? [], createdAt: ms(i.created_at), updatedAt: ms(i.updated_at),
+    notes: (notes.get(i.id) ?? []).sort((a, b) => ms(a.at) - ms(b.at)).map((x): IssueNote => ({
+      id: x.id, at: ms(x.at), text: x.text as string, author: x.author as IssueNote['author'], shared: !x.internal,
+    })),
+  }))
+  const transactions: Transaction[] = rows.transactions.map((t) => ({
+    id: t.id, date: d(t.date) ?? '', propertyId: t.property_id as string, unitId: (t.unit_id as string | null) ?? undefined, kind: t.kind as Transaction['kind'],
+    categoryId: t.category_id as string, amount: Number(t.amount), payee: t.payee as string, memo: t.memo as string, account: t.account as string,
+    createdAt: ms(t.created_at), updatedAt: ms(t.updated_at),
+  }))
+  const reminders: Reminder[] = rows.reminders.map((r) => ({
+    id: r.id, title: r.title as string, propertyId: (r.property_id as string | null) ?? undefined, unitId: (r.unit_id as string | null) ?? undefined,
+    due: d(r.due) ?? '', repeat: r.repeat as Reminder['repeat'], notes: r.notes as string, completed: ((r.completed as string[]) ?? []).map((x) => x.slice(0, 10)),
+    createdAt: ms(r.created_at),
+  }))
+  return {
+    version: 2, properties, tenants, transactions, issues, reminders,
+    settings: { ...prev.settings, businessName: book.business_name, accounts: book.accounts, graceDays: book.grace_days },
+  }
+}
+
+// ── Load / push ─────────────────────────────────────────────────
+
+async function fetchRows(sb: SupabaseClient, bookId: string): Promise<Rows> {
+  const out = {} as Rows
+  await Promise.all(TABLES.map(async (t) => {
+    const all: Row[] = []
+    // Page through in 1000-row chunks (PostgREST default cap).
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await sb.from(t).select('*').eq('book_id', bookId).range(from, from + 999)
+      if (error) throw error
+      all.push(...(data as Row[]))
+      if (!data || data.length < 1000) break
+    }
+    out[t] = all
+  }))
+  return out
+}
+
+let lastRows: Rows | null = null
+let lastBook: string | null = null
+let queue: Promise<void> = Promise.resolve()
+let pending = 0
+let bookId = ''
+
+const strip = (r: Row) => { const { created_at: _c, ...rest } = r; void _c; return rest }
+
+function diff(prev: Rows, next: Rows) {
+  const upserts: [Table, Row[]][] = []
+  const deletes: [Table, string[]][] = []
+  for (const t of TABLES) {
+    const before = new Map(prev[t].map((r) => [r.id, JSON.stringify(strip(r))]))
+    const after = new Set(next[t].map((r) => r.id))
+    const changed = next[t].filter((r) => before.get(r.id) !== JSON.stringify(strip(r)))
+    if (changed.length) upserts.push([t, changed])
+    const gone = prev[t].filter((r) => !after.has(r.id)).map((r) => r.id)
+    if (gone.length) deletes.push([t, gone])
+  }
+  return { upserts, deletes }
+}
+
+function bookRow(db: DB) {
+  return JSON.stringify({ business_name: db.settings.businessName, accounts: db.settings.accounts, grace_days: db.settings.graceDays ?? 5 })
+}
+
+async function apply(sb: SupabaseClient, ops: ReturnType<typeof diff>, book: string | null) {
+  if (book) {
+    const { error } = await sb.from('books').update(JSON.parse(book)).eq('id', bookId)
+    if (error) throw error
+  }
+  for (const [t, rows] of ops.upserts) {
+    for (let i = 0; i < rows.length; i += 500) {
+      const { error } = await sb.from(t).upsert(rows.slice(i, i + 500), { onConflict: 'id' })
+      if (error) throw error
+    }
+  }
+  // Children first so foreign keys never block a delete.
+  for (const [t, ids] of [...ops.deletes].reverse()) {
+    for (let i = 0; i < ids.length; i += 200) {
+      const { error } = await sb.from(t).delete().in('id', ids.slice(i, i + 200)).eq('book_id', bookId)
+      if (error) throw error
+    }
+  }
+}
+
+function onLocalChange(_prev: DB, next: DB) {
+  const sb = getSupabase()
+  if (!sb || !lastRows) return
+  const nextRows = toRows(next, bookId)
+  const ops = diff(lastRows, nextRows)
+  const nb = bookRow(next)
+  const bookChanged = nb !== lastBook ? nb : null
+  lastRows = nextRows
+  lastBook = nb
+  if (!ops.upserts.length && !ops.deletes.length && !bookChanged) return
+  pending++
+  setStatus({ ...status, state: 'saving' })
+  queue = queue.then(() => apply(sb, ops, bookChanged)).then(
+    () => { pending--; if (!pending && status.state !== 'error') setStatus({ ...status, state: 'synced', error: undefined }) },
+    (e: { message?: string }) => { pending--; setStatus({ ...status, state: 'error', error: e?.message ?? 'Could not save' }) },
+  )
+}
+
+/** Make the server match the in-memory books exactly (first upload, or recovery after an error). */
+export async function reconcile(): Promise<void> {
+  const sb = getSupabase()
+  if (!sb || !bookId) return
+  setStatus({ ...status, state: 'saving' })
+  try {
+    const server = await fetchRows(sb, bookId)
+    const local = toRows(getDB(), bookId)
+    const ops = diff(server, local)
+    // Upsert everything local regardless (cheap, and fixes anything half-written).
+    ops.upserts = TABLES.map((t) => [t, local[t]] as [Table, Row[]]).filter(([, r]) => r.length > 0)
+    await queue
+    await apply(sb, ops, bookRow(getDB()))
+    lastRows = local
+    lastBook = bookRow(getDB())
+    setStatus({ ...status, state: 'synced', error: undefined })
+  } catch (e) {
+    setStatus({ ...status, state: 'error', error: (e as { message?: string })?.message ?? 'Could not save' })
+  }
+}
+
+/** Pull the latest from the server (e.g. a tenant just sent a request). Skipped while saving. */
+export async function refresh(): Promise<void> {
+  const sb = getSupabase()
+  if (!sb || !bookId || pending || status.state === 'error') return
+  try {
+    const { data: book } = await sb.from('books').select('id, business_name, accounts, grace_days').eq('id', bookId).single()
+    const rows = await fetchRows(sb, bookId)
+    if (pending || !book) return
+    const next = fromRows(rows, book as BookRow, getDB())
+    lastRows = toRows(next, bookId)
+    lastBook = bookRow(next)
+    applyFromCloud(next)
+  } catch {
+    // Offline — keep what we have.
+  }
+}
+
+// ── Session lifecycle ───────────────────────────────────────────
+
+let started = false
+
+/** Called once by the landlord app shell. */
+export async function startCloud(): Promise<void> {
+  if (started) return
+  started = true
+  const sb = getSupabase()
+  if (!sb) { setStatus({ state: 'off' }); return }
+  const { data: { session } } = await sb.auth.getSession()
+  const user = session?.user
+  if (!user) { setStatus({ state: 'signed-out' }); return }
+  const base = { email: user.email ?? undefined, userId: user.id }
+  setStatus({ ...base, state: 'checking' })
+
+  const { data: book, error } = await sb.from('books').select('id, business_name, accounts, grace_days').eq('owner_id', user.id).maybeSingle()
+  if (error) { setStatus({ ...base, state: 'error', error: error.message }); return }
+  if (!book) {
+    // Signed in but no books: a tenant, or a landlord who hasn't set up yet.
+    const { data: home } = await sb.rpc('portal_home')
+    setStatus({ ...base, state: Array.isArray(home) && home.length ? 'tenant' : 'no-books' })
+    return
+  }
+  bookId = (book as BookRow).id
+  // Show the cached copy right away, then replace it with the server's.
+  const cached = readCloudCache(user.id)
+  if (cached) enterCloud(user.id, cached, onLocalChange)
+  try {
+    const rows = await fetchRows(sb, bookId)
+    const next = fromRows(rows, book as BookRow, cached ?? emptyDB())
+    lastRows = toRows(next, bookId)
+    lastBook = bookRow(next)
+    if (cached) applyFromCloud(next)
+    else enterCloud(user.id, next, onLocalChange)
+    setStatus({ ...base, bookId, state: 'synced' })
+  } catch (e) {
+    setStatus({ ...base, bookId, state: 'error', error: (e as { message?: string })?.message ?? 'Could not load' })
+  }
+  window.addEventListener('focus', () => { void refresh() })
+  setInterval(() => { if (document.visibilityState === 'visible') void refresh() }, 60_000)
+}
+
+/** First sign-in as a landlord: create the books, optionally seeded from this device's local books. */
+export async function createBooks(seed: DB | null): Promise<void> {
+  const sb = getSupabase()
+  if (!sb || !status.userId) return
+  const s = seed?.settings
+  const { data, error } = await sb.from('books')
+    .insert({ owner_id: status.userId, business_name: s?.businessName ?? 'My Rentals', accounts: s?.accounts ?? ['Checking', 'Credit card', 'Cash'], grace_days: s?.graceDays ?? 5 })
+    .select('id, business_name, accounts, grace_days').single()
+  if (error) { setStatus({ ...status, state: 'error', error: error.message }); return }
+  bookId = (data as BookRow).id
+  const start = seed ?? emptyDB()
+  lastRows = toRows(emptyDB(), bookId)
+  lastBook = bookRow(start)
+  enterCloud(status.userId, start, onLocalChange)
+  setStatus({ ...status, bookId, state: 'saving' })
+  await reconcile()
+}
+
+export async function signOut(): Promise<void> {
+  const sb = getSupabase()
+  await sb?.auth.signOut()
+  lastRows = null
+  bookId = ''
+  leaveCloud()
+  setStatus({ state: 'signed-out' })
+}
+
+/** Email a sign-in link. `next` is where to land afterwards (inside /propman). */
+export async function sendMagicLink(email: string, next: string): Promise<string | null> {
+  const sb = getSupabase()
+  if (!sb) return 'Accounts aren’t set up yet.'
+  const redirect = window.location.origin + '/propman/auth/callback?next=' + encodeURIComponent(next)
+  const { error } = await sb.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: redirect, shouldCreateUser: true } })
+  return error ? error.message : null
+}

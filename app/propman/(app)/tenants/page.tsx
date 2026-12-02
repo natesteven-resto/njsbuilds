@@ -3,13 +3,13 @@
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import { Plus, Search } from 'lucide-react'
-import { EmptyState } from '../_components/EmptyState'
-import { useUI } from '../_components/ui'
-import { initials, tenantLabel } from '../_lib/agenda'
-import { daysBetween, fmtDate, monthKey, today } from '../_lib/dates'
-import { fmtMoney } from '../_lib/money'
-import { isCurrentTenant, rentLines } from '../_lib/reports'
-import { useDB, useHydrated } from '../_lib/store'
+import { EmptyState } from '../../_components/EmptyState'
+import { useUI } from '../../_components/ui'
+import { initials, tenantLabel } from '../../_lib/agenda'
+import { daysBetween, fmtDate, monthKey, today } from '../../_lib/dates'
+import { fmtMoney } from '../../_lib/money'
+import { isCurrentTenant, rentLines } from '../../_lib/reports'
+import { useDB, useHydrated } from '../../_lib/store'
 
 const STATE_LABEL = { paid: 'Paid', partial: 'Partial', upcoming: 'Not due yet', due: 'Due', late: 'Late' } as const
 

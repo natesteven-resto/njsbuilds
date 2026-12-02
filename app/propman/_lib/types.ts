@@ -25,6 +25,8 @@ export interface Tenant {
   deposit?: number
   moveOut?: string
   notes: string
+  /** True once the tenant has signed in to the portal (cloud only, read-only here). */
+  portalLinked?: boolean
   createdAt: number
 }
 
@@ -33,8 +35,13 @@ export type IssueStatus = 'open' | 'scheduled' | 'waiting' | 'done'
 export type IssuePriority = 'low' | 'normal' | 'urgent'
 
 export interface IssueNote {
+  id?: string
   at: number
   text: string
+  /** Who wrote it. Tenant notes come in through the portal. */
+  author?: 'landlord' | 'tenant'
+  /** Landlord notes are private unless shared; shared notes show in the tenant's portal. */
+  shared?: boolean
 }
 
 /** Maintenance requests and incidents — anything that happened at a property and needs handling or a record. */
@@ -56,6 +63,8 @@ export interface Issue {
   /** Transactions (e.g. the repair bill) linked to this issue. */
   transactionIds: string[]
   notes: IssueNote[]
+  /** 'tenant' when it came in as a portal request. */
+  openedBy?: 'landlord' | 'tenant'
   createdAt: number
   updatedAt: number
 }
