@@ -1,0 +1,176 @@
+// The "secretary": turns the books, tenants, issues and reminders into one list of things that need you.
+// Pure functions — no React — so the iPhone app and a future email digest can reuse them.
+
+import { daysBetween, fmtDate, monthKey, relDay, today } from './dates'
+import { fmtMoney } from './money'
+import { currentTenant, rentLines, type RentLine } from './reports'
+import type { DB, Issue, Property, Reminder, Tenant, Unit } from './types'
+
+export type AgendaTone = 'urgent' | 'soon' | 'info'
+export type AgendaKind = 'rent' | 'lease' | 'issue' | 'reminder' | 'vacancy'
+
+export interface AgendaItem {
+  id: string
+  kind: AgendaKind
+  tone: AgendaTone
+  title: string
+  detail: string
+  /** Sort key within a tone; earlier first. */
+  date: string
+  property?: Property
+  href?: string
+  rent?: RentLine
+  reminder?: Reminder
+  issue?: Issue
+}
+
+const LEASE_WARN_DAYS = 60
+const REMINDER_WARN_DAYS = 7
+
+function unitName(p: Property, u?: Unit): string {
+  if (!u || p.units.length === 1) return p.name
+  return p.name + ' · ' + u.label
+}
+
+export function buildAgenda(db: DB, on: string = today()): AgendaItem[] {
+  const items: AgendaItem[] = []
+  const props = new Map(db.properties.filter((p) => !p.archived).map((p) => [p.id, p]))
+
+  // Rent
+  for (const line of rentLines(db, monthKey(on), on)) {
+    if (line.state === 'paid' || line.state === 'upcoming') continue
+    const owed = line.rent - line.paid
+    const late = line.state === 'late' || (line.state === 'partial' && on > line.due)
+    const daysLate = daysBetween(line.due, on)
+    items.push({
+      id: 'rent:' + line.unit.id,
+      kind: 'rent',
+      tone: late && daysLate > (db.settings.graceDays ?? 5) ? 'urgent' : 'soon',
+      title: line.tenant.name + ' owes ' + fmtMoney(owed, { cents: false }),
+      detail: unitName(line.property, line.unit) + ' · ' + (daysLate === 0 ? 'due today' : 'due ' + fmtDate(line.due) + ' (' + daysLate + (daysLate === 1 ? ' day' : ' days') + ' ago)') + (line.paid > 0 ? ' · ' + fmtMoney(line.paid, { cents: false }) + ' paid' : ''),
+      date: line.due,
+      property: line.property,
+      rent: line,
+    })
+  }
+
+  // Leases
+  for (const t of db.tenants) {
+    const p = props.get(t.propertyId)
+    if (!p || !t.leaseEnd || t.moveOut) continue
+    if (currentTenant(db.tenants, t.unitId, on)?.id !== t.id) continue
+    const days = daysBetween(on, t.leaseEnd)
+    if (days > LEASE_WARN_DAYS) continue
+    const u = p.units.find((x) => x.id === t.unitId)
+    items.push({
+      id: 'lease:' + t.id,
+      kind: 'lease',
+      tone: days <= 30 ? 'urgent' : 'soon',
+      title: days < 0 ? t.name + '’s lease ended ' + relDay(t.leaseEnd, on) : t.name + '’s lease ends ' + relDay(t.leaseEnd, on),
+      detail: unitName(p, u) + ' · ' + (days < 0 ? 'Now month-to-month? Renew, or record the move-out.' : 'Renew, raise rent, or give notice.'),
+      date: t.leaseEnd,
+      property: p,
+      href: '/propman/tenants/' + t.id,
+    })
+  }
+
+  // Issues
+  for (const i of db.issues) {
+    const p = props.get(i.propertyId)
+    if (!p || i.status === 'done') continue
+    const u = i.unitId ? p.units.find((x) => x.id === i.unitId) : undefined
+    const age = daysBetween(i.reportedOn, on)
+    let tone: AgendaTone | null = null
+    let detail = unitName(p, u)
+    if (i.status === 'scheduled' && i.scheduledFor) {
+      const until = daysBetween(on, i.scheduledFor)
+      if (until < 0) { tone = 'urgent'; detail += ' · was scheduled ' + relDay(i.scheduledFor, on) + ' — did it happen?' }
+      else if (until <= 2) { tone = 'soon'; detail += ' · scheduled ' + relDay(i.scheduledFor, on) + (i.vendor ? ' with ' + i.vendor : '') }
+    } else if (i.priority === 'urgent') {
+      tone = 'urgent'; detail += ' · urgent · reported ' + relDay(i.reportedOn, on)
+    } else if (i.status === 'open') {
+      tone = age >= 7 ? 'soon' : 'info'; detail += ' · open since ' + fmtDate(i.reportedOn)
+    } else if (i.status === 'waiting') {
+      tone = age >= 14 ? 'soon' : 'info'; detail += ' · waiting' + (i.vendor ? ' on ' + i.vendor : '')
+    }
+    if (!tone) continue
+    items.push({ id: 'issue:' + i.id, kind: 'issue', tone, title: i.title, detail, date: i.scheduledFor ?? i.reportedOn, property: p, href: '/propman/maintenance/' + i.id, issue: i })
+  }
+
+  // Reminders
+  for (const r of db.reminders) {
+    if (r.repeat === 'none' && r.completed.length > 0) continue
+    const days = daysBetween(on, r.due)
+    if (days > REMINDER_WARN_DAYS) continue
+    const p = r.propertyId ? props.get(r.propertyId) : undefined
+    if (r.propertyId && !p) continue
+    const u = p && r.unitId ? p.units.find((x) => x.id === r.unitId) : undefined
+    items.push({
+      id: 'rem:' + r.id,
+      kind: 'reminder',
+      tone: days < 0 ? 'urgent' : days <= 1 ? 'soon' : 'info',
+      title: r.title,
+      detail: (p ? unitName(p, u) + ' · ' : '') + (days < 0 ? 'overdue · was due ' + fmtDate(r.due) : 'due ' + relDay(r.due, on)),
+      date: r.due,
+      property: p,
+      reminder: r,
+    })
+  }
+
+  // Vacancies
+  for (const p of props.values()) {
+    for (const u of p.units) {
+      if (currentTenant(db.tenants, u.id, on)) continue
+      items.push({
+        id: 'vacant:' + u.id,
+        kind: 'vacancy',
+        tone: 'info',
+        title: unitName(p, u) + ' is vacant',
+        detail: (u.rent ? fmtMoney(u.rent, { cents: false }) + '/mo of rent sitting empty. ' : '') + 'Add the new tenant when it’s leased.',
+        date: '9999-12-31',
+        property: p,
+        href: '/propman/properties/' + p.id,
+      })
+    }
+  }
+
+  const rank: Record<AgendaTone, number> = { urgent: 0, soon: 1, info: 2 }
+  return items.sort((a, b) => rank[a.tone] - rank[b.tone] || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+}
+
+/** Upcoming dated things for the next N days — the "week ahead" strip. */
+export interface UpcomingItem { date: string; title: string; detail: string; kind: AgendaKind; href?: string }
+
+export function upcoming(db: DB, days: number, on: string = today()): UpcomingItem[] {
+  const out: UpcomingItem[] = []
+  const props = new Map(db.properties.map((p) => [p.id, p]))
+  const within = (d?: string) => !!d && d > on && daysBetween(on, d) <= days
+  for (const r of db.reminders) {
+    if (r.repeat === 'none' && r.completed.length > 0) continue
+    if (within(r.due)) out.push({ date: r.due, title: r.title, detail: r.propertyId ? props.get(r.propertyId)?.name ?? '' : 'All properties', kind: 'reminder' })
+  }
+  for (const i of db.issues) {
+    if (i.status !== 'done' && within(i.scheduledFor)) out.push({ date: i.scheduledFor!, title: i.title, detail: (props.get(i.propertyId)?.name ?? '') + (i.vendor ? ' · ' + i.vendor : ''), kind: 'issue', href: '/propman/maintenance/' + i.id })
+  }
+  for (const t of db.tenants) {
+    if (t.moveOut || !within(t.leaseEnd)) continue
+    out.push({ date: t.leaseEnd!, title: 'Lease ends · ' + t.name, detail: props.get(t.propertyId)?.name ?? '', kind: 'lease', href: '/propman/tenants/' + t.id })
+  }
+  for (const line of rentLines(db, monthKey(on), on)) {
+    if (line.state === 'upcoming' && within(line.due)) out.push({ date: line.due, title: 'Rent due · ' + line.tenant.name, detail: unitName(line.property, line.unit), kind: 'rent' })
+  }
+  return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+}
+
+export function tenantLabel(t: Tenant, db: DB): string {
+  const p = db.properties.find((x) => x.id === t.propertyId)
+  const u = p?.units.find((x) => x.id === t.unitId)
+  return p ? unitName(p, u) : ''
+}
+
+export { unitName }
+
+export function initials(name: string): string {
+  const parts = name.replace(/^the\s+/i, '').split(/[\s&]+/).filter(Boolean)
+  return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase()
+}

@@ -3,34 +3,60 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeftRight, Building2, ChartColumn, DoorOpen, LayoutDashboard, Plus, Settings } from 'lucide-react'
+import { ArrowLeftRight, BellRing, Building2, CalendarClock, ChartColumn, DoorOpen, Menu, Plus, Receipt, Settings, Sun, Users, Wallet, Wrench, type LucideIcon } from 'lucide-react'
+import { buildAgenda } from '../_lib/agenda'
 import { loadSampleIfEmpty, useDB } from '../_lib/store'
-import type { Transaction } from '../_lib/types'
+import type { Issue, Reminder, Tenant, Transaction } from '../_lib/types'
+import { IssueForm } from './IssueForm'
+import { Modal } from './Modal'
+import { ReminderForm } from './ReminderForm'
+import { TenantForm } from './TenantForm'
 import { TransactionForm } from './TransactionForm'
-import { UIContext, type TxPrefill, type UIApi } from './ui'
+import { UIContext, type IssuePrefill, type ReminderPrefill, type TenantPrefill, type TxPrefill, type UIApi } from './ui'
 
-const NAV = [
-  { href: '/propman', label: 'Dashboard', icon: LayoutDashboard, exact: true },
+interface NavItem { href: string; label: string; icon: LucideIcon; exact?: boolean }
+
+const NAV_MAIN: NavItem[] = [
+  { href: '/propman', label: 'Today', icon: Sun, exact: true },
   { href: '/propman/properties', label: 'Properties', icon: Building2 },
+  { href: '/propman/tenants', label: 'Tenants', icon: Users },
+  { href: '/propman/maintenance', label: 'Maintenance', icon: Wrench },
+  { href: '/propman/schedule', label: 'Schedule', icon: CalendarClock },
+]
+const NAV_BOOKS: NavItem[] = [
+  { href: '/propman/books', label: 'Overview', icon: Wallet },
   { href: '/propman/transactions', label: 'Transactions', icon: ArrowLeftRight },
   { href: '/propman/reports', label: 'Reports', icon: ChartColumn },
-  { href: '/propman/settings', label: 'Settings', icon: Settings },
 ]
+const NAV_SETTINGS: NavItem = { href: '/propman/settings', label: 'Settings', icon: Settings }
+
+const QUICK_ADD: { id: 'rent' | 'expense' | 'issue' | 'reminder' | 'tenant'; label: string; hint: string; icon: LucideIcon }[] = [
+  { id: 'rent', label: 'Rent payment', hint: 'Money in from a tenant', icon: Wallet },
+  { id: 'expense', label: 'Expense / receipt', hint: 'A bill, a Home Depot run', icon: Receipt },
+  { id: 'issue', label: 'Maintenance or incident', hint: 'Something broke or happened', icon: Wrench },
+  { id: 'reminder', label: 'Reminder', hint: 'Filters, renewals, inspections', icon: BellRing },
+  { id: 'tenant', label: 'Tenant', hint: 'New lease or move-in', icon: Users },
+]
+
+type Sheet =
+  | { type: 'tx'; edit?: Transaction; prefill?: TxPrefill }
+  | { type: 'tenant'; edit?: Tenant; prefill?: TenantPrefill }
+  | { type: 'issue'; edit?: Issue; prefill?: IssuePrefill }
+  | { type: 'reminder'; edit?: Reminder; prefill?: ReminderPrefill }
+  | { type: 'add' }
+  | { type: 'menu' }
+  | null
 
 interface ToastState { id: number; message: string; action?: { label: string; onClick: () => void } }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const db = useDB()
-  const [tx, setTx] = useState<{ open: boolean; edit?: Transaction; prefill?: TxPrefill }>({ open: false })
+  const [sheet, setSheet] = useState<Sheet>(null)
   const [toast, setToast] = useState<ToastState | null>(null)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const openTx = useCallback<UIApi['openTx']>((opts) => {
-    setTx({ open: true, edit: opts?.edit, prefill: opts?.prefill })
-  }, [])
-  const closeTx = useCallback(() => setTx({ open: false }), [])
-
+  const close = useCallback(() => setSheet(null), [])
   const showToast = useCallback<UIApi['toast']>((message, action) => {
     if (toastTimer.current) clearTimeout(toastTimer.current)
     const id = Date.now()
@@ -38,7 +64,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     toastTimer.current = setTimeout(() => setToast((t) => (t && t.id === id ? null : t)), action ? 6000 : 3200)
   }, [])
 
-  const api = useMemo<UIApi>(() => ({ openTx, toast: showToast }), [openTx, showToast])
+  const api = useMemo<UIApi>(() => ({
+    openTx: (o) => setSheet({ type: 'tx', ...o }),
+    openTenant: (o) => setSheet({ type: 'tenant', ...o }),
+    openIssue: (o) => setSheet({ type: 'issue', ...o }),
+    openReminder: (o) => setSheet({ type: 'reminder', ...o }),
+    toast: showToast,
+  }), [showToast])
 
   // Deep links: ?demo=1 seeds the sample portfolio into empty books; ?new=1 opens the transaction sheet
   // (handy for a home-screen shortcut or the iPhone app's quick action).
@@ -47,26 +79,41 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (sp.has('demo')) loadSampleIfEmpty()
     if (!sp.has('new')) return
     const prefill: TxPrefill | undefined = sp.get('new') === 'rent' ? { kind: 'income', categoryId: 'rent' } : undefined
-    const t = setTimeout(() => openTx({ prefill }), 0)
+    const t = setTimeout(() => api.openTx({ prefill }), 0)
     return () => clearTimeout(t)
-  }, [openTx])
+  }, [api])
 
-  // Keyboard: "n" opens a new transaction anywhere (outside inputs).
+  // Keyboard: "n" opens the quick-add menu anywhere (outside inputs).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'n' || e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.metaKey || e.ctrlKey || e.altKey) return
       const el = e.target as HTMLElement | null
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return
-      if (tx.open) return
-      e.preventDefault()
-      openTx()
+      if (sheet) return
+      if (e.key === 'n') { e.preventDefault(); setSheet({ type: 'add' }) }
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [openTx, tx.open])
+  }, [sheet])
+
 
   const isActive = (href: string, exact?: boolean) => (exact ? pathname === href : pathname === href || pathname.startsWith(href + '/'))
   const canAdd = db.properties.length > 0
+  const urgent = useMemo(() => (canAdd ? buildAgenda(db).filter((i) => i.tone === 'urgent').length : 0), [db, canAdd])
+
+  const link = (n: NavItem) => (
+    <Link key={n.href} href={n.href} className="db-navlink" aria-current={isActive(n.href, n.exact) ? 'page' : undefined} onClick={() => setSheet((s) => (s?.type === 'menu' ? null : s))}>
+      <n.icon /> <span style={{ flex: 1 }}>{n.label}</span>
+      {n.href === '/propman' && urgent > 0 && <span className="db-count">{urgent}</span>}
+    </Link>
+  )
+
+  type QuickId = 'rent' | 'expense' | 'issue' | 'reminder' | 'tenant'
+  const runQuick = (id: QuickId) => {
+    if (id === 'rent') setSheet({ type: 'tx', prefill: { kind: 'income', categoryId: 'rent' } })
+    else if (id === 'expense') setSheet({ type: 'tx', prefill: { kind: 'expense' } })
+    else setSheet({ type: id })
+  }
 
   return (
     <UIContext.Provider value={api}>
@@ -76,17 +123,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span className="db-brand-mark"><DoorOpen size={20} /></span>
             <span>
               <span className="db-brand-name db-display">PropMan</span>
-              <span className="db-brand-sub" style={{ display: 'block' }}>Books for every door</span>
+              <span className="db-brand-sub" style={{ display: 'block' }}>Your rentals, handled</span>
             </span>
           </Link>
-          {NAV.map((n) => (
-            <Link key={n.href} href={n.href} className="db-navlink" aria-current={isActive(n.href, n.exact) ? 'page' : undefined}>
-              <n.icon /> {n.label}
-            </Link>
-          ))}
+          {NAV_MAIN.map(link)}
+          <div className="db-navsec">Books</div>
+          {NAV_BOOKS.map(link)}
           <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <button type="button" className="db-btn db-btn-primary" onClick={() => openTx()} disabled={!canAdd} style={{ height: 44 }}>
-              <Plus /> New transaction <span className="db-kbd" style={{ marginLeft: 4, color: 'inherit', borderColor: 'rgba(0,0,0,.25)', background: 'rgba(0,0,0,.1)' }}>N</span>
+            {link(NAV_SETTINGS)}
+            <button type="button" className="db-btn db-btn-primary" onClick={() => setSheet({ type: 'add' })} disabled={!canAdd} style={{ height: 44 }}>
+              <Plus /> Add <span className="db-kbd" style={{ marginLeft: 4, color: 'inherit', borderColor: 'rgba(0,0,0,.25)', background: 'rgba(0,0,0,.1)' }}>N</span>
             </button>
             <div className="db-faint" style={{ fontSize: 11.5, padding: '0 6px', lineHeight: 1.4 }}>
               {db.settings.businessName}<br />Data stays on this device.
@@ -106,18 +152,45 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
 
         <nav className="db-tabbar" aria-label="Main">
-          {NAV.slice(0, 2).map((n) => (
-            <Link key={n.href} href={n.href} className="db-tab" aria-current={isActive(n.href, n.exact) ? 'page' : undefined}><n.icon />{n.label}</Link>
+          {[NAV_MAIN[0], NAV_MAIN[2]].map((n) => (
+            <Link key={n.href} href={n.href} className="db-tab" aria-current={isActive(n.href, n.exact) ? 'page' : undefined}>
+              <n.icon />{n.label}{n.href === '/propman' && urgent > 0 && <span className="db-count db-count-tab">{urgent}</span>}
+            </Link>
           ))}
           <div className="db-tab-add">
-            <button type="button" onClick={() => openTx()} aria-label="New transaction" disabled={!canAdd} style={canAdd ? undefined : { opacity: .45 }}><Plus /></button>
+            <button type="button" onClick={() => setSheet({ type: 'add' })} aria-label="Add" disabled={!canAdd} style={canAdd ? undefined : { opacity: .45 }}><Plus /></button>
           </div>
-          {NAV.slice(2, 4).map((n) => (
-            <Link key={n.href} href={n.href} className="db-tab" aria-current={isActive(n.href, n.exact) ? 'page' : undefined}><n.icon />{n.label}</Link>
-          ))}
+          <Link href={NAV_MAIN[3].href} className="db-tab" aria-current={isActive(NAV_MAIN[3].href) ? 'page' : undefined}><Wrench />Fixes</Link>
+          <button type="button" className="db-tab" onClick={() => setSheet({ type: 'menu' })} style={{ background: 'none', border: 0, cursor: 'pointer', font: 'inherit' }}><Menu />More</button>
         </nav>
 
-        {tx.open && <TransactionForm edit={tx.edit} prefill={tx.prefill} onClose={closeTx} />}
+        {sheet?.type === 'tx' && <TransactionForm edit={sheet.edit} prefill={sheet.prefill} onClose={close} />}
+        {sheet?.type === 'tenant' && <TenantForm edit={sheet.edit} prefill={sheet.prefill} onClose={close} />}
+        {sheet?.type === 'issue' && <IssueForm edit={sheet.edit} prefill={sheet.prefill} onClose={close} />}
+        {sheet?.type === 'reminder' && <ReminderForm edit={sheet.edit} prefill={sheet.prefill} onClose={close} />}
+        {sheet?.type === 'add' && (
+          <Modal title="Add" onClose={close}>
+            <div className="db-quick">
+              {QUICK_ADD.map((q) => (
+                <button key={q.id} type="button" className="db-quick-item" onClick={() => runQuick(q.id)}>
+                  <span className="db-quick-icon"><q.icon /></span>
+                  <span><b>{q.label}</b><span>{q.hint}</span></span>
+                </button>
+              ))}
+            </div>
+          </Modal>
+        )}
+        {sheet?.type === 'menu' && (
+          <Modal title="Menu" onClose={close}>
+            <div style={{ display: 'grid', gap: 2 }}>
+              {NAV_MAIN.map(link)}
+              <div className="db-navsec">Books</div>
+              {NAV_BOOKS.map(link)}
+              <div className="db-navsec" />
+              {link(NAV_SETTINGS)}
+            </div>
+          </Modal>
+        )}
 
         {toast && (
           <div className="db-toast" role="status">

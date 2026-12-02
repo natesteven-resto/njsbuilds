@@ -1,5 +1,5 @@
-import { pad2, daysInMonth, lastNMonths, today } from './dates'
-import type { DB, Property, Transaction } from './types'
+import { addDays, addMonths, pad2, daysInMonth, lastNMonths, today } from './dates'
+import type { DB, Issue, Property, Reminder, Tenant, Transaction } from './types'
 
 /** Deterministic PRNG so the sample portfolio looks the same every time. */
 function rng(seed: number) {
@@ -22,25 +22,39 @@ export function buildSample(): DB {
     id: 'p_maple', name: 'Maple St Duplex', address: '412 Maple St', city: 'Wichita', state: 'KS', zip: '67203',
     type: 'multi', color: '#f0b429', createdAt: now, purchasePrice: 18500000, purchaseDate: '2021-06-15',
     units: [
-      { id: 'u_maple_a', label: 'Unit A', rent: 115000, tenant: 'Dana Whitfield', leaseStart: '2026-03-01', leaseEnd: '2027-02-28' },
-      { id: 'u_maple_b', label: 'Unit B', rent: 109500, tenant: 'Marcus Lee', leaseStart: '2025-09-01', leaseEnd: '2026-08-31' },
+      { id: 'u_maple_a', label: 'Unit A', rent: 115000 },
+      { id: 'u_maple_b', label: 'Unit B', rent: 109500 },
     ],
   }
   const oak: Property = {
     id: 'p_oak', name: 'Oak Ave House', address: '1808 Oak Ave', city: 'Derby', state: 'KS', zip: '67037',
     type: 'single', color: '#34d399', createdAt: now, purchasePrice: 16200000, purchaseDate: '2019-10-02',
-    units: [{ id: 'u_oak', label: 'Main', rent: 165000, tenant: 'The Alvarez family', leaseStart: '2025-07-01', leaseEnd: '2026-06-30' }],
+    units: [{ id: 'u_oak', label: 'Main', rent: 165000 }],
   }
   const river: Property = {
     id: 'p_river', name: 'Riverside 4-plex', address: '2290 Riverside Blvd', city: 'Wichita', state: 'KS', zip: '67203',
     type: 'multi', color: '#60a5fa', createdAt: now, purchasePrice: 31000000, purchaseDate: '2023-04-20',
     units: [
-      { id: 'u_r1', label: '#1', rent: 89500, tenant: 'J. Okafor' },
-      { id: 'u_r2', label: '#2', rent: 89500, tenant: 'Priya Natarajan' },
-      { id: 'u_r3', label: '#3', rent: 92500, tenant: '' },
-      { id: 'u_r4', label: '#4', rent: 89500, tenant: 'Tom & Erin Blake' },
+      { id: 'u_r1', label: '#1', rent: 89500 },
+      { id: 'u_r2', label: '#2', rent: 89500 },
+      { id: 'u_r3', label: '#3', rent: 92500 },
+      { id: 'u_r4', label: '#4', rent: 89500 },
     ],
   }
+
+  const t0 = today()
+  const ym = t0.slice(0, 7)
+  // Lease ends are relative to today so the sample always has something coming up.
+  const tenants: Tenant[] = [
+    { id: 't_dana', propertyId: maple.id, unitId: 'u_maple_a', name: 'Dana Whitfield', email: 'dana@example.com', phone: '(316) 555-0142', leaseStart: addMonths(ym + '-01', -9), leaseEnd: addDays(addMonths(ym + '-01', 3), -1), dueDay: 1, deposit: 115000, notes: 'Has a cat (pet deposit paid). Prefers text.', createdAt: now },
+    { id: 't_marcus', propertyId: maple.id, unitId: 'u_maple_b', name: 'Marcus Lee', email: 'marcus.lee@example.com', phone: '(316) 555-0188', leaseStart: addMonths(ym + '-01', -14), leaseEnd: addDays(t0, 40), dueDay: 1, deposit: 109500, notes: '', createdAt: now },
+    { id: 't_alvarez', propertyId: oak.id, unitId: 'u_oak', name: 'The Alvarez family', email: 'alvarez.home@example.com', phone: '(316) 555-0107', leaseStart: addMonths(ym + '-01', -17), leaseEnd: addDays(addMonths(ym + '-01', 7), -1), dueDay: 1, deposit: 165000, notes: 'Dog (Biscuit). Mows their own lawn.', createdAt: now },
+    { id: 't_okafor', propertyId: river.id, unitId: 'u_r1', name: 'J. Okafor', email: 'j.okafor@example.com', phone: '(316) 555-0161', dueDay: 1, deposit: 89500, notes: 'Month-to-month.', createdAt: now },
+    { id: 't_priya', propertyId: river.id, unitId: 'u_r2', name: 'Priya Natarajan', email: 'priya.n@example.com', phone: '(316) 555-0119', leaseStart: addMonths(ym + '-01', -5), leaseEnd: addDays(addMonths(ym + '-01', 7), -1), dueDay: 1, deposit: 89500, notes: '', createdAt: now },
+    { id: 't_blake', propertyId: river.id, unitId: 'u_r4', name: 'Tom & Erin Blake', email: 'blakes@example.com', phone: '(316) 555-0175', leaseStart: addMonths(ym + '-01', -11), leaseEnd: addDays(addMonths(ym + '-01', 1), -1), dueDay: 1, deposit: 89500, notes: '', createdAt: now },
+    { id: 't_reyes', propertyId: river.id, unitId: 'u_r3', name: 'Sam Reyes', email: '', phone: '', leaseStart: addMonths(ym + '-01', -26), leaseEnd: addDays(addMonths(ym + '-01', -2), -1), moveOut: addDays(addMonths(ym + '-01', -2), -1), dueDay: 1, deposit: 92500, notes: 'Moved out; deposit refunded in full.', createdAt: now - 1 },
+  ]
+  const tenantOf = (unitId: string) => tenants.find((t) => t.unitId === unitId && !t.moveOut)
 
   const txs: Transaction[] = []
   let seq = 0
@@ -66,11 +80,12 @@ export function buildSample(): DB {
           if (i < months.length - 3) add({ date: day(m, 1 + Math.floor(rand() * 4)), propertyId: p.id, unitId: u.id, kind: 'income', categoryId: 'rent', amount: u.rent, payee: 'Sam Reyes', memo: '', account: 'Checking' })
           continue
         }
-        if (!u.tenant) continue
+        const tenant = tenantOf(u.id)
+        if (!tenant) continue
         if (isCurrent && u.id === 'u_r4') continue // not paid yet this month
         const late = rand() < 0.12
-        add({ date: day(m, late ? 8 + Math.floor(rand() * 6) : 1 + Math.floor(rand() * 4)), propertyId: p.id, unitId: u.id, kind: 'income', categoryId: 'rent', amount: u.rent, payee: u.tenant, memo: late ? 'Paid late' : '', account: 'Checking' })
-        if (late) add({ date: day(m, 14), propertyId: p.id, unitId: u.id, kind: 'income', categoryId: 'late_fees', amount: 5000, payee: u.tenant, memo: 'Late fee', account: 'Checking' })
+        add({ date: day(m, late ? 8 + Math.floor(rand() * 6) : 1 + Math.floor(rand() * 4)), propertyId: p.id, unitId: u.id, kind: 'income', categoryId: 'rent', amount: u.rent, payee: tenant.name, memo: late ? 'Paid late' : '', account: 'Checking' })
+        if (late) add({ date: day(m, 14), propertyId: p.id, unitId: u.id, kind: 'income', categoryId: 'late_fees', amount: 5000, payee: tenant.name, memo: 'Late fee', account: 'Checking' })
       }
     }
     // Mortgage — interest + principal, monthly.
@@ -116,10 +131,29 @@ export function buildSample(): DB {
   add({ date: thisYear('07-15'), propertyId: oak.id, kind: 'income', categoryId: 'pet_fees', amount: 3500, payee: 'The Alvarez family', memo: 'Pet rent', account: 'Checking' })
   add({ date: thisYear('10-03'), propertyId: maple.id, kind: 'expense', categoryId: 'licenses', amount: 7500, payee: 'City of Wichita', memo: 'Rental registration', account: 'Checking' })
 
+  const furnaceBill = txs.find((t) => t.payee === 'Reliable HVAC')
+  const issues: Issue[] = [
+    { id: 'i_dishwasher', propertyId: maple.id, unitId: 'u_maple_b', tenantId: 't_marcus', kind: 'repair', title: 'Dishwasher leaking onto floor', details: 'Water pooling under the door after every cycle. Towels down for now.', priority: 'urgent', status: 'open', reportedOn: addDays(t0, -1), vendor: '', transactionIds: [], notes: [{ at: now - 86400000, text: 'Marcus texted a photo. Told him to stop using it until it\u2019s looked at.' }], createdAt: now - 86400000, updatedAt: now },
+    { id: 'i_gutters', propertyId: oak.id, kind: 'repair', title: 'Clean gutters + fix downspout', details: 'Front downspout disconnected at the elbow.', priority: 'normal', status: 'scheduled', reportedOn: addDays(t0, -9), scheduledFor: addDays(t0, 2), vendor: 'GreenEdge Lawn', transactionIds: [], notes: [], createdAt: now, updatedAt: now },
+    { id: 'i_noise', propertyId: river.id, unitId: 'u_r2', tenantId: 't_priya', kind: 'complaint', title: 'Noise complaint about #4 (late nights)', details: 'Priya says music after midnight on weekends, 3rd time.', priority: 'normal', status: 'waiting', reportedOn: addDays(t0, -5), vendor: '', transactionIds: [], notes: [{ at: now - 4 * 86400000, text: 'Sent the Blakes a friendly reminder about quiet hours (10pm).' }], createdAt: now, updatedAt: now },
+    { id: 'i_turn3', propertyId: river.id, unitId: 'u_r3', kind: 'turnover', title: 'Turn over #3 for new tenant', details: 'Paint bedroom, replace blinds, deep clean.', priority: 'normal', status: 'open', reportedOn: addDays(t0, -20), vendor: 'Spotless Turnovers', transactionIds: [], notes: [], createdAt: now, updatedAt: now },
+    ...(furnaceBill ? [{ id: 'i_furnace', propertyId: furnaceBill.propertyId, kind: 'repair' as const, title: 'Furnace not heating', details: 'Igniter replaced.', priority: 'urgent' as const, status: 'done' as const, reportedOn: furnaceBill.date, resolvedOn: furnaceBill.date, vendor: 'Reliable HVAC', transactionIds: [furnaceBill.id], notes: [], createdAt: now, updatedAt: now }] : []),
+  ]
+  const reminders: Reminder[] = [
+    { id: 'r_filters', title: 'Replace furnace filters', propertyId: river.id, due: addDays(t0, -2), repeat: 'quarterly', notes: '16x25x1, four units. Shelf in the garage.', completed: [], createdAt: now },
+    { id: 'r_smoke', title: 'Test smoke + CO detectors', due: addDays(t0, 5), repeat: 'semiannual', notes: 'Every unit. Swap 9V batteries while you\u2019re there.', completed: [], createdAt: now },
+    { id: 'r_ins', title: 'Insurance renewal — Maple St', propertyId: maple.id, due: addDays(t0, 24), repeat: 'yearly', notes: 'Get a quote from two other carriers first.', completed: [], createdAt: now },
+    { id: 'r_tax', title: 'Property tax 1st half due', due: (parseInt(t0.slice(0, 4), 10) + (t0.slice(5, 7) > '05' ? 1 : 0)) + '-05-10', repeat: 'yearly', notes: 'Sedgwick County, all three properties.', completed: [], createdAt: now },
+    { id: 'r_winter', title: 'Winterize hose bibs', propertyId: oak.id, due: addDays(t0, 3), repeat: 'yearly', notes: '', completed: [], createdAt: now },
+  ]
+
   return {
-    version: 1,
+    version: 2,
     properties: [maple, oak, river],
+    tenants,
     transactions: txs.sort((a, b) => (a.date < b.date ? -1 : 1)),
-    settings: { businessName: 'Sample Portfolio LLC', accounts: ['Checking', 'Credit card', 'Cash'], lastPropertyId: maple.id, lastAccount: 'Checking' },
+    issues,
+    reminders,
+    settings: { businessName: 'Sample Portfolio LLC', accounts: ['Checking', 'Credit card', 'Cash'], lastPropertyId: maple.id, lastAccount: 'Checking', graceDays: 5 },
   }
 }

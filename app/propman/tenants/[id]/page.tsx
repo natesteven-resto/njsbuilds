@@ -1,0 +1,150 @@
+'use client'
+
+import Link from 'next/link'
+import { useParams } from 'next/navigation'
+import { useMemo } from 'react'
+import { ChevronLeft, Mail, MessageSquare, Pencil, Phone, Plus, Wrench } from 'lucide-react'
+import { TxList } from '../../_components/TxList'
+import { useUI } from '../../_components/ui'
+import { initials, tenantLabel } from '../../_lib/agenda'
+import { daysBetween, fmtDate, monthKey, relDay, today } from '../../_lib/dates'
+import { fmtMoney } from '../../_lib/money'
+import { isCurrentTenant, rentLines } from '../../_lib/reports'
+import { useDB, useHydrated } from '../../_lib/store'
+import { ISSUE_STATUSES } from '../../_lib/types'
+
+export default function TenantDetailPage() {
+  const { id } = useParams<{ id: string }>()
+  const db = useDB()
+  const hydrated = useHydrated()
+  const { openTenant, openTx, openIssue } = useUI()
+  const on = today()
+  const tenant = db.tenants.find((t) => t.id === id)
+
+  // Payments from this tenant: matched by unit (and dates they lived there) or by payee name.
+  const payments = useMemo(() => {
+    if (!tenant) return []
+    const name = tenant.name.trim().toLowerCase()
+    return db.transactions.filter((t) => {
+      if (t.kind !== 'income' || t.propertyId !== tenant.propertyId) return false
+      if (t.payee.trim().toLowerCase() === name) return true
+      const inUnit = t.unitId === tenant.unitId || (!t.unitId && db.properties.find((p) => p.id === tenant.propertyId)?.units.length === 1)
+      const inDates = (!tenant.leaseStart || t.date >= tenant.leaseStart) && (!tenant.moveOut || t.date <= tenant.moveOut)
+      return inUnit && inDates && !!tenant.leaseStart
+    })
+  }, [db.transactions, db.properties, tenant])
+  const issues = useMemo(() => db.issues.filter((i) => i.tenantId === id).sort((a, b) => (a.reportedOn < b.reportedOn ? 1 : -1)), [db.issues, id])
+  const line = useMemo(() => rentLines(db, monthKey(on), on).find((l) => l.tenant.id === id), [db, on, id])
+
+  if (!hydrated) return <div className="db-skel" style={{ height: 300 }} />
+  if (!tenant) {
+    return (
+      <div className="db-hero">
+        <h1 className="db-display">Tenant not found</h1>
+        <p>They may have been deleted, or this link came from another device.</p>
+        <Link href="/propman/tenants" className="db-btn">All tenants</Link>
+      </div>
+    )
+  }
+
+  const p = db.properties.find((x) => x.id === tenant.propertyId)
+  const unit = p?.units.find((u) => u.id === tenant.unitId)
+  const current = isCurrentTenant(tenant, on)
+  const leaseDays = tenant.leaseEnd ? daysBetween(on, tenant.leaseEnd) : null
+  const paidTotal = payments.reduce((a, t) => a + t.amount, 0)
+  const tel = tenant.phone.replace(/[^\d+]/g, '')
+
+  return (
+    <div className="db-page">
+      <div>
+        <Link href="/propman/tenants" className="db-btn db-btn-ghost db-btn-sm" style={{ marginLeft: -10, marginBottom: 6 }}><ChevronLeft /> Tenants</Link>
+        <div className="db-head">
+          <div style={{ display: 'flex', gap: 14, alignItems: 'center', minWidth: 0 }}>
+            <span className="db-avatar" style={{ width: 52, height: 52, fontSize: 17, background: p?.color }}>{initials(tenant.name)}</span>
+            <div style={{ minWidth: 0 }}>
+              <h1 className="db-h1 db-display">{tenant.name}</h1>
+              <div className="db-sub">
+                {p ? <Link href={'/propman/properties/' + p.id} style={{ color: 'inherit' }}>{tenantLabel(tenant, db)}</Link> : null}
+                {current ? '' : ' · moved out ' + fmtDate(tenant.moveOut!, { year: true })}
+              </div>
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {tel && <a className="db-btn" href={'tel:' + tel}><Phone /> Call</a>}
+            {tel && <a className="db-btn" href={'sms:' + tel}><MessageSquare /> Text</a>}
+            {tenant.email && <a className="db-btn" href={'mailto:' + tenant.email}><Mail /> Email</a>}
+            <button type="button" className="db-btn" onClick={() => openTenant({ edit: tenant })}><Pencil /> Edit</button>
+          </div>
+        </div>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
+        <div className="db-card db-kpi">
+          <span className="db-kpi-label">Rent</span>
+          <span className="db-kpi-value db-num">{fmtMoney(unit?.rent ?? 0, { cents: false })}</span>
+          <span className="db-kpi-foot">Due on the {ordinal(tenant.dueDay)}</span>
+        </div>
+        {current && line && (
+          <div className="db-card db-kpi">
+            <span className="db-kpi-label">This month</span>
+            <span className={'db-kpi-value db-num ' + (line.state === 'paid' ? 'db-income' : line.state === 'late' || line.state === 'partial' ? 'db-expense' : '')}>{line.state === 'paid' ? 'Paid' : fmtMoney(line.rent - line.paid, { cents: false })}</span>
+            <span className="db-kpi-foot">{line.state === 'paid' ? fmtMoney(line.paid, { cents: false }) + ' received' : line.state === 'upcoming' ? 'Due ' + relDay(line.due, on) : 'Owed since ' + fmtDate(line.due)}</span>
+          </div>
+        )}
+        <div className="db-card db-kpi">
+          <span className="db-kpi-label">Lease</span>
+          <span className={'db-kpi-value' + (leaseDays !== null && leaseDays <= 60 && current ? ' db-brandc' : '')} style={{ fontSize: 20 }}>{tenant.leaseEnd ? (current ? relDay(tenant.leaseEnd, on).replace(/^in /, '') + (leaseDays! >= 0 ? ' left' : '') : fmtDate(tenant.leaseEnd, { year: true })) : 'Month-to-month'}</span>
+          <span className="db-kpi-foot">{tenant.leaseStart ? fmtDate(tenant.leaseStart, { year: true }) : '?'} – {tenant.leaseEnd ? fmtDate(tenant.leaseEnd, { year: true }) : 'open'}</span>
+        </div>
+        <div className="db-card db-kpi">
+          <span className="db-kpi-label">Deposit held</span>
+          <span className="db-kpi-value db-num">{fmtMoney(tenant.deposit ?? 0, { cents: false })}</span>
+          <span className="db-kpi-foot">{fmtMoney(paidTotal, { cents: false })} paid all-time</span>
+        </div>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16 }}>
+        <div className="db-card db-card-pad">
+          <div className="db-card-head"><h2 className="db-h2">Contact &amp; notes</h2></div>
+          <dl className="db-dl">
+            <dt>Phone</dt><dd>{tenant.phone || <span className="db-faint">—</span>}</dd>
+            <dt>Email</dt><dd>{tenant.email || <span className="db-faint">—</span>}</dd>
+            <dt>Notes</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{tenant.notes || <span className="db-faint">None</span>}</dd>
+          </dl>
+          <div className="db-help" style={{ marginTop: 14 }}>Tenant portal (pay rent, send requests) is coming with accounts.</div>
+        </div>
+        <div className="db-card db-card-pad">
+          <div className="db-card-head">
+            <h2 className="db-h2">Issues</h2>
+            <button type="button" className="db-btn db-btn-sm" onClick={() => openIssue({ prefill: { propertyId: tenant.propertyId, unitId: tenant.unitId, tenantId: tenant.id } })}><Plus /> Log</button>
+          </div>
+          {issues.length === 0 ? <div className="db-faint">Nothing logged for this tenant.</div> : (
+            <div style={{ display: 'grid', gap: 8, gridTemplateColumns: 'minmax(0, 1fr)' }}>
+              {issues.map((i) => (
+                <Link key={i.id} href={'/propman/maintenance/' + i.id} style={{ display: 'flex', gap: 10, alignItems: 'center', color: 'inherit', textDecoration: 'none' }}>
+                  <Wrench size={15} style={{ color: 'var(--db-faint)', flex: 'none' }} />
+                  <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{i.title}</span>
+                  <span className={'db-pill ' + (i.status === 'done' ? 'db-pill-muted' : 'db-pill-brand')}>{ISSUE_STATUSES.find((s) => s.id === i.status)?.label}</span>
+                </Link>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div>
+        <div className="db-card-head" style={{ marginBottom: 6 }}>
+          <h2 className="db-h2">Payments</h2>
+          {current && <button type="button" className="db-btn db-btn-sm" onClick={() => openTx({ prefill: { kind: 'income', categoryId: 'rent', propertyId: tenant.propertyId, unitId: (p?.units.length ?? 0) > 1 ? tenant.unitId : undefined, amount: unit?.rent, payee: tenant.name } })}><Plus /> Record payment</button>}
+        </div>
+        {payments.length === 0 ? <div className="db-card db-card-pad db-faint">No payments recorded yet.</div> : <TxList txs={payments} properties={db.properties} showProperty={false} />}
+      </div>
+    </div>
+  )
+}
+
+function ordinal(n: number): string {
+  const s = ['th', 'st', 'nd', 'rd']
+  const v = n % 100
+  return n + (s[(v - 20) % 10] || s[v] || s[0])
+}

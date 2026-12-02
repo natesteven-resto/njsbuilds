@@ -1,6 +1,6 @@
 import { CATEGORIES, SCHEDULE_E_LINES, categoryById, type Category } from './categories'
-import { inRange, monthKey, type DateRange } from './dates'
-import type { DB, Property, Transaction } from './types'
+import { addDays, inRange, monthKey, today, type DateRange } from './dates'
+import type { DB, Property, Tenant, Transaction, Unit } from './types'
 
 /** Signed cents: income positive, expense negative. */
 export function signed(t: Transaction): number {
@@ -207,7 +207,7 @@ export function rentStatus(db: DB, month: string): RentStatus {
   let expected = 0, collected = 0, unitsExpected = 0, unitsPaid = 0
   for (const p of db.properties) {
     if (p.archived) continue
-    const occupied = p.units.filter((u) => u.tenant.trim() && u.rent > 0)
+    const occupied = p.units.filter((u) => currentTenant(db.tenants, u.id) && u.rent > 0)
     const exp = occupied.reduce((a, u) => a + u.rent, 0)
     const paidByUnit = new Map<string, number>()
     let col = 0
@@ -246,10 +246,61 @@ export function expenseBreakdown(txs: Transaction[]): { category: Category; amou
     .sort((a, b) => b.amount - a.amount)
 }
 
-export function occupancy(p: Property): { occupied: number; total: number } {
-  return { occupied: p.units.filter((u) => u.tenant.trim()).length, total: p.units.length }
+// ── Tenancy ─────────────────────────────────────────────────────
+
+/** True while the tenant lives there (no move-out, or move-out still in the future). */
+export function isCurrentTenant(t: Tenant, on: string = today()): boolean {
+  return !t.moveOut || t.moveOut > on
 }
 
-export function monthlyRentRoll(p: Property): number {
-  return p.units.filter((u) => u.tenant.trim()).reduce((a, u) => a + u.rent, 0)
+/** The tenant living in a unit today (most recently added wins if two overlap). */
+export function currentTenant(tenants: Tenant[], unitId: string, on: string = today()): Tenant | undefined {
+  let best: Tenant | undefined
+  for (const t of tenants) if (t.unitId === unitId && isCurrentTenant(t, on) && (!best || t.createdAt > best.createdAt)) best = t
+  return best
 }
+
+export function occupancy(p: Property, tenants: Tenant[]): { occupied: number; total: number } {
+  return { occupied: p.units.filter((u) => currentTenant(tenants, u.id)).length, total: p.units.length }
+}
+
+export function monthlyRentRoll(p: Property, tenants: Tenant[]): number {
+  return p.units.filter((u) => currentTenant(tenants, u.id)).reduce((a, u) => a + u.rent, 0)
+}
+
+export interface RentLine {
+  property: Property
+  unit: Unit
+  tenant: Tenant
+  rent: number
+  paid: number
+  /** YYYY-MM-DD this month's rent is due. */
+  due: string
+  state: 'paid' | 'partial' | 'upcoming' | 'due' | 'late'
+}
+
+/** One line per occupied unit for a month: who owes what, and whether it's late. */
+export function rentLines(db: DB, month: string, on: string = today()): RentLine[] {
+  const lines: RentLine[] = []
+  const grace = db.settings.graceDays ?? 5
+  for (const p of db.properties) {
+    if (p.archived) continue
+    for (const u of p.units) {
+      const tenant = currentTenant(db.tenants, u.id, on)
+      if (!tenant || u.rent <= 0) continue
+      let paid = 0
+      for (const t of db.transactions) {
+        if (t.kind !== 'income' || t.categoryId !== 'rent' || t.propertyId !== p.id || monthKey(t.date) !== month) continue
+        // Single-unit properties don't need the unit picked on every payment.
+        if (t.unitId === u.id || (!t.unitId && p.units.length === 1)) paid += t.amount
+      }
+      const day = Math.min(Math.max(tenant.dueDay || 1, 1), 28)
+      const due = month + '-' + (day < 10 ? '0' + day : String(day))
+      const lateOn = addDays(due, grace)
+      const state: RentLine['state'] = paid >= u.rent ? 'paid' : on > lateOn ? (paid > 0 ? 'partial' : 'late') : on >= due ? (paid > 0 ? 'partial' : 'due') : 'upcoming'
+      lines.push({ property: p, unit: u, tenant, rent: u.rent, paid, due, state })
+    }
+  }
+  return lines
+}
+

@@ -51,6 +51,11 @@ export default function SettingsPage() {
           <input id="s-name" className="db-input" value={db.settings.businessName} onChange={(e) => updateSettings({ businessName: e.target.value })} placeholder="NJS Properties LLC" />
           <div className="db-help" style={{ marginTop: 6 }}>Shown on the dashboard and printed reports.</div>
         </div>
+        <div className="db-field">
+          <label className="db-label" htmlFor="s-grace">Rent grace period (days)</label>
+          <input id="s-grace" className="db-input db-num" style={{ maxWidth: 120 }} inputMode="numeric" value={String(db.settings.graceDays ?? 5)} onChange={(e) => { const n = parseInt(e.target.value.replace(/\D/g, ''), 10); updateSettings({ graceDays: Number.isFinite(n) ? Math.min(n, 28) : 0 }) }} />
+          <div className="db-help" style={{ marginTop: 6 }}>How many days after the due date before Today flags rent as late.</div>
+        </div>
       </div>
 
       <div className="db-card db-card-pad" style={{ display: 'grid', gap: 12 }}>

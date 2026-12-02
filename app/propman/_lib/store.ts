@@ -1,7 +1,8 @@
 'use client'
 
 import { useSyncExternalStore } from 'react'
-import { emptyDB, type DB, type Property, type Settings, type Transaction } from './types'
+import { addMonths } from './dates'
+import { emptyDB, REPEATS, type DB, type Issue, type Property, type Reminder, type Settings, type Tenant, type Transaction } from './types'
 import { buildSample } from './sample'
 
 export const STORAGE_KEY = 'njs:propman:v1'
@@ -25,15 +26,36 @@ function persist() {
   }
 }
 
+/** v1 kept the tenant as a name + lease dates on each unit. */
+interface LegacyUnit { id: string; label: string; rent: number; tenant?: string; leaseStart?: string; leaseEnd?: string }
+
 function normalize(raw: unknown): DB | null {
   if (!raw || typeof raw !== 'object') return null
-  const r = raw as Partial<DB>
+  const r = raw as Partial<DB> & { version?: number }
   if (!Array.isArray(r.properties) || !Array.isArray(r.transactions)) return null
   const base = emptyDB()
+  const tenants: Tenant[] = Array.isArray(r.tenants) ? r.tenants : []
+  const properties: Property[] = r.properties.map((p) => {
+    const units = (Array.isArray(p.units) ? p.units : []) as LegacyUnit[]
+    // Migrate v1 unit tenants into tenant records.
+    if (r.version !== 2) {
+      for (const u of units) {
+        if (!u.tenant?.trim()) continue
+        tenants.push({
+          id: uid(), propertyId: p.id, unitId: u.id, name: u.tenant.trim(), email: '', phone: '',
+          leaseStart: u.leaseStart, leaseEnd: u.leaseEnd, dueDay: 1, notes: '', createdAt: Date.now(),
+        })
+      }
+    }
+    return { ...p, units: units.map((u) => ({ id: u.id, label: u.label, rent: u.rent ?? 0 })) }
+  })
   return {
-    version: 1,
-    properties: r.properties.map((p) => ({ ...p, units: Array.isArray(p.units) ? p.units : [] })),
+    version: 2,
+    properties,
+    tenants,
     transactions: r.transactions,
+    issues: Array.isArray(r.issues) ? r.issues : [],
+    reminders: Array.isArray(r.reminders) ? r.reminders : [],
     settings: { ...base.settings, ...(r.settings ?? {}) },
   }
 }
@@ -53,7 +75,10 @@ function loadOnce() {
     }
     if (raw) {
       const parsed = normalize(JSON.parse(raw))
-      if (parsed) db = parsed
+      if (parsed) {
+        db = parsed
+        persist()
+      }
     }
   } catch {
     // Corrupt JSON — start fresh rather than crash.
@@ -123,8 +148,87 @@ export function deleteProperty(id: string) {
   set({
     ...db,
     properties: db.properties.filter((p) => p.id !== id),
+    tenants: db.tenants.filter((t) => t.propertyId !== id),
     transactions: db.transactions.filter((t) => t.propertyId !== id),
+    issues: db.issues.filter((i) => i.propertyId !== id),
+    reminders: db.reminders.filter((r) => r.propertyId !== id),
   })
+}
+
+// Tenants
+
+export function addTenant(t: Omit<Tenant, 'id' | 'createdAt'>): Tenant {
+  const tenant: Tenant = { ...t, id: uid(), createdAt: Date.now() }
+  set({ ...db, tenants: [...db.tenants, tenant] })
+  return tenant
+}
+
+export function updateTenant(id: string, patch: Partial<Tenant>) {
+  set({ ...db, tenants: db.tenants.map((t) => (t.id === id ? { ...t, ...patch, id } : t)) })
+}
+
+export function deleteTenant(id: string) {
+  set({
+    ...db,
+    tenants: db.tenants.filter((t) => t.id !== id),
+    issues: db.issues.map((i) => (i.tenantId === id ? { ...i, tenantId: undefined } : i)),
+  })
+}
+
+// Issues (maintenance + incidents)
+
+export function addIssue(i: Omit<Issue, 'id' | 'createdAt' | 'updatedAt' | 'notes' | 'transactionIds'> & Partial<Pick<Issue, 'notes' | 'transactionIds'>>): Issue {
+  const now = Date.now()
+  const issue: Issue = { notes: [], transactionIds: [], ...i, id: uid(), createdAt: now, updatedAt: now }
+  set({ ...db, issues: [...db.issues, issue] })
+  return issue
+}
+
+export function updateIssue(id: string, patch: Partial<Issue>) {
+  set({ ...db, issues: db.issues.map((i) => (i.id === id ? { ...i, ...patch, id, updatedAt: Date.now() } : i)) })
+}
+
+export function addIssueNote(id: string, text: string) {
+  const issue = db.issues.find((i) => i.id === id)
+  if (!issue || !text.trim()) return
+  updateIssue(id, { notes: [...issue.notes, { at: Date.now(), text: text.trim() }] })
+}
+
+export function deleteIssue(id: string) {
+  set({ ...db, issues: db.issues.filter((i) => i.id !== id) })
+}
+
+// Reminders (the schedule)
+
+export function addReminder(r: Omit<Reminder, 'id' | 'createdAt' | 'completed'>): Reminder {
+  const reminder: Reminder = { ...r, completed: [], id: uid(), createdAt: Date.now() }
+  set({ ...db, reminders: [...db.reminders, reminder] })
+  return reminder
+}
+
+export function updateReminder(id: string, patch: Partial<Reminder>) {
+  set({ ...db, reminders: db.reminders.map((r) => (r.id === id ? { ...r, ...patch, id } : r)) })
+}
+
+/** Mark done. A recurring reminder rolls its due date forward; a one-off stays as done. */
+export function completeReminder(id: string, on: string) {
+  const r = db.reminders.find((x) => x.id === id)
+  if (!r) return
+  const months = REPEATS.find((x) => x.id === r.repeat)?.months ?? 0
+  let due = r.due
+  if (months > 0) {
+    due = addMonths(r.due, months)
+    while (due <= on) due = addMonths(due, months)
+  }
+  updateReminder(id, { completed: [...r.completed, on], due })
+}
+
+export function undoCompleteReminder(prev: Reminder) {
+  updateReminder(prev.id, { completed: prev.completed, due: prev.due })
+}
+
+export function deleteReminder(id: string) {
+  set({ ...db, reminders: db.reminders.filter((r) => r.id !== id) })
 }
 
 export function addTransaction(t: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>): Transaction {
@@ -146,6 +250,13 @@ export function deleteTransaction(id: string): Transaction | undefined {
   const tx = db.transactions.find((t) => t.id === id)
   set({ ...db, transactions: db.transactions.filter((t) => t.id !== id) })
   return tx
+}
+
+/** Link a transaction (e.g. the repair bill) to an issue. */
+export function linkTransactionToIssue(issueId: string, txId: string) {
+  const issue = db.issues.find((i) => i.id === issueId)
+  if (!issue || issue.transactionIds.includes(txId)) return
+  updateIssue(issueId, { transactionIds: [...issue.transactionIds, txId] })
 }
 
 export function restoreTransaction(tx: Transaction) {

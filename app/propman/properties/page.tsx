@@ -21,8 +21,8 @@ export default function PropertiesPage() {
   const months12 = useMemo(() => lastNMonths(12), [])
   const ytdTx = useMemo(() => filterTx(db.transactions, { range: ytd }), [db.transactions, ytd])
   const doors = properties.reduce((a, p) => a + p.units.length, 0)
-  const occupied = properties.reduce((a, p) => a + occupancy(p).occupied, 0)
-  const roll = properties.reduce((a, p) => a + monthlyRentRoll(p), 0)
+  const occupied = properties.reduce((a, p) => a + occupancy(p, db.tenants).occupied, 0)
+  const roll = properties.reduce((a, p) => a + monthlyRentRoll(p, db.tenants), 0)
 
   if (!hydrated) return <div className="db-skel" style={{ height: 300 }} />
   if (properties.length === 0) return <EmptyState />
@@ -41,7 +41,7 @@ export default function PropertiesPage() {
         {properties.map((p) => {
           const t = totals(ytdTx.filter((x) => x.propertyId === p.id))
           const spark = monthlySeries(db.transactions, months12, p.id).map((m) => m.noi)
-          const occ = occupancy(p)
+          const occ = occupancy(p, db.tenants)
           const type = PROPERTY_TYPES.find((x) => x.id === p.type)?.label ?? p.type
           return (
             <Link key={p.id} href={'/propman/properties/' + p.id} className="db-card db-prop">
@@ -53,7 +53,7 @@ export default function PropertiesPage() {
                   <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
                     <span className="db-pill db-pill-muted">{type}</span>
                     <span className={'db-pill ' + (occ.occupied === occ.total ? 'db-pill-income' : 'db-pill-expense')}>{occ.occupied}/{occ.total} occupied</span>
-                    <span className="db-pill db-pill-muted db-num">{fmtMoney(monthlyRentRoll(p), { cents: false })}/mo</span>
+                    <span className="db-pill db-pill-muted db-num">{fmtMoney(monthlyRentRoll(p, db.tenants), { cents: false })}/mo</span>
                   </div>
                 </div>
                 <Sparkline values={spark} color={p.color} width={90} height={30} />

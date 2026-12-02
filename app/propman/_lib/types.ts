@@ -5,12 +5,76 @@ export type PropertyType = 'single' | 'multi' | 'condo' | 'commercial' | 'land' 
 export interface Unit {
   id: string
   label: string
-  /** Monthly expected rent in cents (0 = not set). */
+  /** Monthly rent in cents (0 = not set). The current tenant's lease rent. */
   rent: number
-  /** Tenant name; empty string = vacant. */
-  tenant: string
+}
+
+/** A person (or household) renting a unit. Past tenants keep their record with `moveOut` set. */
+export interface Tenant {
+  id: string
+  propertyId: string
+  unitId: string
+  name: string
+  email: string
+  phone: string
   leaseStart?: string
   leaseEnd?: string
+  /** Day of month rent is due (1–28). */
+  dueDay: number
+  /** Security deposit held, cents. */
+  deposit?: number
+  moveOut?: string
+  notes: string
+  createdAt: number
+}
+
+export type IssueKind = 'repair' | 'incident' | 'complaint' | 'inspection' | 'turnover' | 'other'
+export type IssueStatus = 'open' | 'scheduled' | 'waiting' | 'done'
+export type IssuePriority = 'low' | 'normal' | 'urgent'
+
+export interface IssueNote {
+  at: number
+  text: string
+}
+
+/** Maintenance requests and incidents — anything that happened at a property and needs handling or a record. */
+export interface Issue {
+  id: string
+  propertyId: string
+  unitId?: string
+  tenantId?: string
+  kind: IssueKind
+  title: string
+  details: string
+  priority: IssuePriority
+  status: IssueStatus
+  /** YYYY-MM-DD the problem was reported / happened. */
+  reportedOn: string
+  scheduledFor?: string
+  vendor: string
+  resolvedOn?: string
+  /** Transactions (e.g. the repair bill) linked to this issue. */
+  transactionIds: string[]
+  notes: IssueNote[]
+  createdAt: number
+  updatedAt: number
+}
+
+export type Repeat = 'none' | 'monthly' | 'quarterly' | 'semiannual' | 'yearly'
+
+/** A reminder on the schedule — one-off or recurring (filters, smoke detectors, insurance renewal…). */
+export interface Reminder {
+  id: string
+  title: string
+  propertyId?: string
+  unitId?: string
+  /** Next due date, YYYY-MM-DD. */
+  due: string
+  repeat: Repeat
+  notes: string
+  /** Dates it was completed, newest last. A one-off reminder with any entry is done. */
+  completed: string[]
+  createdAt: number
 }
 
 export interface Property {
@@ -56,12 +120,17 @@ export interface Settings {
   accounts: string[]
   lastPropertyId?: string
   lastAccount?: string
+  /** Days after the due day before unpaid rent shows as late. */
+  graceDays: number
 }
 
 export interface DB {
-  version: 1
+  version: 2
   properties: Property[]
+  tenants: Tenant[]
   transactions: Transaction[]
+  issues: Issue[]
+  reminders: Reminder[]
   settings: Settings
 }
 
@@ -80,9 +149,36 @@ export const PROPERTY_COLORS = [
 
 export function emptyDB(): DB {
   return {
-    version: 1,
+    version: 2,
     properties: [],
+    tenants: [],
     transactions: [],
-    settings: { businessName: 'My Rentals', accounts: ['Checking', 'Credit card', 'Cash'] },
+    issues: [],
+    reminders: [],
+    settings: { businessName: 'My Rentals', accounts: ['Checking', 'Credit card', 'Cash'], graceDays: 5 },
   }
 }
+
+export const ISSUE_KINDS: { id: IssueKind; label: string }[] = [
+  { id: 'repair', label: 'Repair' },
+  { id: 'incident', label: 'Incident' },
+  { id: 'complaint', label: 'Complaint' },
+  { id: 'inspection', label: 'Inspection' },
+  { id: 'turnover', label: 'Turnover' },
+  { id: 'other', label: 'Other' },
+]
+
+export const ISSUE_STATUSES: { id: IssueStatus; label: string }[] = [
+  { id: 'open', label: 'Open' },
+  { id: 'scheduled', label: 'Scheduled' },
+  { id: 'waiting', label: 'Waiting' },
+  { id: 'done', label: 'Done' },
+]
+
+export const REPEATS: { id: Repeat; label: string; months: number }[] = [
+  { id: 'none', label: 'One time', months: 0 },
+  { id: 'monthly', label: 'Every month', months: 1 },
+  { id: 'quarterly', label: 'Every 3 months', months: 3 },
+  { id: 'semiannual', label: 'Every 6 months', months: 6 },
+  { id: 'yearly', label: 'Every year', months: 12 },
+]

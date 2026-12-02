@@ -120,3 +120,33 @@ export function rangeLabel(r: DateRange): string {
 export function yearOf(date: string): number {
   return parseInt(date.slice(0, 4), 10)
 }
+
+/** Add days to a YYYY-MM-DD date. */
+export function addDays(s: string, n: number): string {
+  const { y, m, d } = parseISO(s)
+  return toISODate(new Date(y, m - 1, d + n))
+}
+
+/** Add months, clamping the day to the target month's length (Jan 31 + 1 month = Feb 28/29). */
+export function addMonths(s: string, n: number): string {
+  const { y, m, d } = parseISO(s)
+  const total = (m - 1) + n
+  const ty = y + Math.floor(total / 12)
+  const tm = ((total % 12) + 12) % 12 + 1
+  return ty + '-' + pad2(tm) + '-' + pad2(Math.min(d, daysInMonth(ty, tm)))
+}
+
+/** Whole days from a to b (positive when b is later). */
+export function daysBetween(a: string, b: string): number {
+  const pa = parseISO(a), pb = parseISO(b)
+  return Math.round((Date.UTC(pb.y, pb.m - 1, pb.d) - Date.UTC(pa.y, pa.m - 1, pa.d)) / 86400000)
+}
+
+/** "today", "tomorrow", "in 5 days", "3 days ago". */
+export function relDay(s: string, from: string = today()): string {
+  const n = daysBetween(from, s)
+  if (n === 0) return 'today'
+  if (n === 1) return 'tomorrow'
+  if (n === -1) return 'yesterday'
+  return n > 0 ? 'in ' + n + ' days' : -n + ' days ago'
+}

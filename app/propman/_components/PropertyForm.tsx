@@ -7,7 +7,7 @@ import { addProperty, uid, updateProperty, useDB } from '../_lib/store'
 import { PROPERTY_COLORS, PROPERTY_TYPES, type Property, type PropertyType, type Unit } from '../_lib/types'
 import { Modal } from './Modal'
 
-interface UnitDraft { id: string; label: string; rent: string; tenant: string; leaseEnd: string }
+interface UnitDraft { id: string; label: string; rent: string }
 
 interface Draft {
   name: string; address: string; city: string; state: string; zip: string; type: PropertyType; color: string
@@ -19,7 +19,7 @@ function fromProperty(p?: Property, nextColor?: string): Draft {
     name: p?.name ?? '', address: p?.address ?? '', city: p?.city ?? '', state: p?.state ?? '', zip: p?.zip ?? '',
     type: p?.type ?? 'single', color: p?.color ?? nextColor ?? PROPERTY_COLORS[0],
     purchasePrice: p?.purchasePrice ? centsToInput(p.purchasePrice) : '', purchaseDate: p?.purchaseDate ?? '',
-    units: (p?.units ?? [{ id: uid(), label: 'Main', rent: 0, tenant: '' }]).map((u) => ({ id: u.id, label: u.label, rent: u.rent ? centsToInput(u.rent) : '', tenant: u.tenant, leaseEnd: u.leaseEnd ?? '' })),
+    units: (p?.units ?? [{ id: uid(), label: 'Main', rent: 0 }]).map((u) => ({ id: u.id, label: u.label, rent: u.rent ? centsToInput(u.rent) : '' })),
   }
 }
 
@@ -30,17 +30,14 @@ export function PropertyForm({ edit, onClose, onSaved }: { edit?: Property; onCl
   const patch = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }))
   const patchUnit = (id: string, p: Partial<UnitDraft>) => setD((x) => ({ ...x, units: x.units.map((u) => (u.id === id ? { ...u, ...p } : u)) }))
 
-  const addUnit = () => setD((x) => ({ ...x, units: [...x.units, { id: uid(), label: 'Unit ' + String.fromCharCode(65 + x.units.length), rent: '', tenant: '', leaseEnd: '' }] }))
+  const addUnit = () => setD((x) => ({ ...x, units: [...x.units, { id: uid(), label: 'Unit ' + String.fromCharCode(65 + x.units.length), rent: '' }] }))
   const removeUnit = (id: string) => setD((x) => ({ ...x, units: x.units.filter((u) => u.id !== id) }))
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!d.name.trim()) { setError('Give the property a name.'); return }
     if (d.units.length === 0) { setError('Add at least one unit.'); return }
-    const units: Unit[] = d.units.map((u) => {
-      const existing = edit?.units.find((x) => x.id === u.id)
-      return { id: u.id, label: u.label.trim() || 'Unit', rent: parseMoney(u.rent) ?? 0, tenant: u.tenant.trim(), leaseStart: existing?.leaseStart, leaseEnd: u.leaseEnd || undefined }
-    })
+    const units: Unit[] = d.units.map((u) => ({ id: u.id, label: u.label.trim() || 'Unit', rent: parseMoney(u.rent) ?? 0 }))
     const price = parseMoney(d.purchasePrice)
     const payload = {
       name: d.name.trim(), address: d.address.trim(), city: d.city.trim(), state: d.state.trim().toUpperCase(), zip: d.zip.trim(),
@@ -102,21 +99,19 @@ export function PropertyForm({ edit, onClose, onSaved }: { edit?: Property; onCl
 
         <div className="db-field">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-            <span className="db-label" style={{ margin: 0 }}>Units &amp; rent roll</span>
+            <span className="db-label" style={{ margin: 0 }}>Units &amp; rent</span>
             <button type="button" className="db-btn db-btn-sm" onClick={addUnit}><Plus /> Add unit</button>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {d.units.map((u) => (
-              <div key={u.id} className="db-card" style={{ padding: 10, display: 'grid', gridTemplateColumns: 'minmax(70px, 1fr) minmax(90px, 1fr) minmax(120px, 2fr) auto auto', gap: 8, alignItems: 'end', background: 'var(--db-bg2)' }}>
+              <div key={u.id} className="db-card" style={{ padding: 10, display: 'grid', gridTemplateColumns: 'minmax(90px, 2fr) minmax(90px, 1fr) auto', gap: 8, alignItems: 'end', background: 'var(--db-bg2)' }}>
                 <div className="db-field"><span className="db-label" style={{ fontSize: 11 }}>Unit</span><input className="db-input" style={{ height: 38 }} value={u.label} onChange={(e) => patchUnit(u.id, { label: e.target.value })} aria-label="Unit label" /></div>
                 <div className="db-field"><span className="db-label" style={{ fontSize: 11 }}>Rent / mo</span><input className="db-input db-num" style={{ height: 38 }} inputMode="decimal" value={u.rent} onChange={(e) => patchUnit(u.id, { rent: e.target.value })} placeholder="1,200" aria-label="Monthly rent" /></div>
-                <div className="db-field"><span className="db-label" style={{ fontSize: 11 }}>Tenant</span><input className="db-input" style={{ height: 38 }} value={u.tenant} onChange={(e) => patchUnit(u.id, { tenant: e.target.value })} placeholder="Vacant" aria-label="Tenant" /></div>
-                <div className="db-field"><span className="db-label" style={{ fontSize: 11 }}>Lease ends</span><input type="date" className="db-input db-num" style={{ height: 38, width: 150 }} value={u.leaseEnd} onChange={(e) => patchUnit(u.id, { leaseEnd: e.target.value })} aria-label="Lease end" /></div>
                 <button type="button" className="db-btn db-btn-ghost db-btn-icon" style={{ height: 38 }} onClick={() => removeUnit(u.id)} aria-label="Remove unit" disabled={d.units.length === 1}><Trash2 /></button>
               </div>
             ))}
           </div>
-          <div className="db-help" style={{ marginTop: 6 }}>Rent + tenant here powers the rent-collected gauge. Leave tenant blank for a vacant unit.</div>
+          <div className="db-help" style={{ marginTop: 6 }}>Add tenants from the property page once it’s saved.</div>
         </div>
 
         {error && <div className="db-error" role="alert">{error}</div>}

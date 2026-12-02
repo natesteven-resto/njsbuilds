@@ -4,8 +4,9 @@ import { useMemo, useState } from 'react'
 import { Check, Trash2 } from 'lucide-react'
 import { categoriesFor, categoryById } from '../_lib/categories'
 import { today } from '../_lib/dates'
+import { currentTenant } from '../_lib/reports'
 import { centsToInput, parseMoney } from '../_lib/money'
-import { addTransaction, deleteTransaction, restoreTransaction, updateTransaction, useDB } from '../_lib/store'
+import { addTransaction, deleteTransaction, linkTransactionToIssue, restoreTransaction, updateTransaction, useDB } from '../_lib/store'
 import type { Transaction, TxKind } from '../_lib/types'
 import { Modal } from './Modal'
 import { useUI, type TxPrefill } from './ui'
@@ -50,6 +51,10 @@ export function TransactionForm({ edit, prefill, onClose }: { edit?: Transaction
   const patch = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }))
 
   const property = properties.find((p) => p.id === d.propertyId)
+  const tenantFirst = (unitId: string) => {
+    const t = currentTenant(db.tenants, unitId)
+    return t ? ' \u00b7 ' + t.name.replace(/^The /, '').split(' ')[0] : ''
+  }
   const units = property?.units ?? []
   const cats = categoriesFor(d.kind)
   const plCats = cats.filter((c) => c.pl)
@@ -103,7 +108,8 @@ export function TransactionForm({ edit, prefill, onClose }: { edit?: Transaction
       onClose()
       return
     }
-    addTransaction(v)
+    const saved = addTransaction(v)
+    if (prefill?.issueId) linkTransactionToIssue(prefill.issueId, saved.id)
     if (another) {
       setSavedCount((c) => c + 1)
       setD((x) => ({ ...x, amount: '', payee: '', memo: '', categoryId: '' }))
@@ -153,7 +159,7 @@ export function TransactionForm({ edit, prefill, onClose }: { edit?: Transaction
             <div className="db-chips" style={{ marginTop: 8 }}>
               <button type="button" className="db-chip db-chip-sm" aria-pressed={!d.unitId} onClick={() => patch({ unitId: '' })}>Whole property</button>
               {units.map((u) => (
-                <button key={u.id} type="button" className="db-chip db-chip-sm" aria-pressed={d.unitId === u.id} onClick={() => patch({ unitId: u.id })}>{u.label}{u.tenant ? ' \u00b7 ' + u.tenant.split(' ')[0] : ''}</button>
+                <button key={u.id} type="button" className="db-chip db-chip-sm" aria-pressed={d.unitId === u.id} onClick={() => patch({ unitId: u.id })}>{u.label}{tenantFirst(u.id)}</button>
               ))}
             </div>
           )}

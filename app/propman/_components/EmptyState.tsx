@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Building2, ChartColumn, DoorOpen, FileSpreadsheet, Plus, Sparkles } from 'lucide-react'
+import { BellRing, DoorOpen, Plus, Sparkles, Users, Wallet, Wrench } from 'lucide-react'
 import { loadSample } from '../_lib/store'
 import { PropertyForm } from './PropertyForm'
 
@@ -10,16 +10,17 @@ export function EmptyState() {
   return (
     <div className="db-hero">
       <div className="db-hero-mark"><DoorOpen /></div>
-      <h1 className="db-display">Books for every door.</h1>
-      <p>Rental bookkeeping without the accountant-speak. Every dollar gets a property, so profit &amp; loss by property and your Schedule E just fall out.</p>
+      <h1 className="db-display">Your rentals, handled.</h1>
+      <p>Books, tenants, repairs and reminders in one place, so nothing slips. PropMan tells you each morning what needs you, and keeps the rest out of your way.</p>
       <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
         <button type="button" className="db-btn db-btn-primary" style={{ height: 46, paddingInline: 20 }} onClick={() => setAdding(true)}><Plus /> Add your first property</button>
         <button type="button" className="db-btn" style={{ height: 46 }} onClick={() => loadSample()}><Sparkles /> Try it with sample data</button>
       </div>
       <div className="db-features">
-        <div className="db-card db-feature"><Building2 className="db-brandc" size={20} /><b>Property, not &ldquo;class&rdquo;</b><span>Tap a property on every entry. Units and tenants live right on it.</span></div>
-        <div className="db-card db-feature"><ChartColumn className="db-brandc" size={20} /><b>P&amp;L by property</b><span>One report, one column per door, NOI and cash flow side by side.</span></div>
-        <div className="db-card db-feature"><FileSpreadsheet className="db-brandc" size={20} /><b>Schedule E, done</b><span>Categories are the IRS lines. Tax time is an export, not a project.</span></div>
+        <div className="db-card db-feature"><Wallet className="db-brandc" size={20} /><b>Books by property</b><span>Every dollar gets a door. P&amp;L by property and Schedule E just fall out.</span></div>
+        <div className="db-card db-feature"><Users className="db-brandc" size={20} /><b>Tenants &amp; leases</b><span>Contacts, deposits, due dates. Late rent and expiring leases come to you.</span></div>
+        <div className="db-card db-feature"><Wrench className="db-brandc" size={20} /><b>Repairs &amp; incidents</b><span>Log it, schedule it, attach the bill. A record for every door.</span></div>
+        <div className="db-card db-feature"><BellRing className="db-brandc" size={20} /><b>Reminders</b><span>Filters, smoke detectors, renewals. Set once, it keeps coming back.</span></div>
       </div>
       {adding && <PropertyForm onClose={() => setAdding(false)} />}
     </div>

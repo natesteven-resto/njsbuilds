@@ -4,8 +4,8 @@ import { AppShell } from './_components/AppShell'
 import './propman.css'
 
 export const metadata: Metadata = {
-  title: 'PropMan \u2014 Bookkeeping built for landlords',
-  description: 'Rental property bookkeeping with profit & loss by property, a Schedule E chart of accounts, and rent tracking. No classes, no accountant-speak.',
+  title: 'PropMan \u2014 Your rentals, handled',
+  description: 'Property management for individual landlords: bookkeeping by property, tenants and leases, maintenance, reminders, and a Today list of what needs you.',
 }
 
 export const viewport: Viewport = {
