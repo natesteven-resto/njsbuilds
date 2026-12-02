@@ -88,7 +88,7 @@ export default function DashboardPage() {
       <div>
         <div className="db-card-head" style={{ marginBottom: 10 }}>
           <h2 className="db-h2">Properties</h2>
-          <Link href="/doorbooks/properties" className="db-btn db-btn-ghost db-btn-sm">All properties <ChevronRight /></Link>
+          <Link href="/propman/properties" className="db-btn db-btn-ghost db-btn-sm">All properties <ChevronRight /></Link>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 12 }}>
           {properties.map((p) => {
@@ -96,7 +96,7 @@ export default function DashboardPage() {
             const spark = monthlySeries(db.transactions, months12, p.id).map((m) => m.noi)
             const occ = occupancy(p)
             return (
-              <Link key={p.id} href={'/doorbooks/properties/' + p.id} className="db-card db-prop">
+              <Link key={p.id} href={'/propman/properties/' + p.id} className="db-card db-prop">
                 <span className="db-prop-stripe" style={{ background: p.color }} />
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                   <div style={{ minWidth: 0 }}>
@@ -120,7 +120,7 @@ export default function DashboardPage() {
         <div style={{ minWidth: 0 }}>
           <div className="db-card-head" style={{ marginBottom: 10 }}>
             <h2 className="db-h2">Recent activity</h2>
-            <Link href="/doorbooks/transactions" className="db-btn db-btn-ghost db-btn-sm">Register <ChevronRight /></Link>
+            <Link href="/propman/transactions" className="db-btn db-btn-ghost db-btn-sm">Register <ChevronRight /></Link>
           </div>
           <TxList txs={db.transactions} properties={properties} groupByMonth={false} limit={8} />
         </div>

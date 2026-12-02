@@ -4,7 +4,9 @@ import { useSyncExternalStore } from 'react'
 import { emptyDB, type DB, type Property, type Settings, type Transaction } from './types'
 import { buildSample } from './sample'
 
-export const STORAGE_KEY = 'njs:doorbooks:v1'
+export const STORAGE_KEY = 'njs:propman:v1'
+/** Key used before the Doorbooks → PropMan rename; read once and moved over. */
+const LEGACY_STORAGE_KEY = 'njs:doorbooks:v1'
 
 const EMPTY = emptyDB()
 let db: DB = EMPTY
@@ -40,7 +42,15 @@ function loadOnce() {
   if (hydrated) return
   hydrated = true
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
+    let raw = window.localStorage.getItem(STORAGE_KEY)
+    if (!raw) {
+      const legacy = window.localStorage.getItem(LEGACY_STORAGE_KEY)
+      if (legacy) {
+        window.localStorage.setItem(STORAGE_KEY, legacy)
+        window.localStorage.removeItem(LEGACY_STORAGE_KEY)
+        raw = legacy
+      }
+    }
     if (raw) {
       const parsed = normalize(JSON.parse(raw))
       if (parsed) db = parsed
@@ -153,7 +163,7 @@ export function replaceDB(next: DB) {
 export function importJSON(text: string): { ok: true; properties: number; transactions: number } | { ok: false; error: string } {
   try {
     const parsed = normalize(JSON.parse(text))
-    if (!parsed) return { ok: false, error: 'That file is not a Doorbooks export.' }
+    if (!parsed) return { ok: false, error: 'That file is not a PropMan export.' }
     set(parsed)
     return { ok: true, properties: parsed.properties.length, transactions: parsed.transactions.length }
   } catch {
@@ -173,7 +183,7 @@ export function loadSample() {
   set(buildSample())
 }
 
-/** `?demo=1` on any Doorbooks URL seeds the sample portfolio when the books are empty. */
+/** `?demo=1` on any PropMan URL seeds the sample portfolio when the books are empty. */
 export function loadSampleIfEmpty(): boolean {
   if (typeof window === 'undefined') return false
   loadOnce()

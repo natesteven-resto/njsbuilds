@@ -57,7 +57,7 @@ export default function ReportsPage() {
       for (const r of pl.belowRows) rows.push([r.category.name, ...r.cells.map((c) => dollars(r.category.kind === 'income' ? c : -c)), dollars(r.category.kind === 'income' ? r.total : -r.total)])
       rows.push(['Cash flow', ...pl.cashflow.map(dollars), dollars(pl.grand.cashflow)])
     }
-    downloadText('doorbooks-pl-by-property.csv', toCSV(rows), 'text/csv')
+    downloadText('propman-pl-by-property.csv', toCSV(rows), 'text/csv')
   }
 
   const exportSE = () => {
@@ -65,7 +65,7 @@ export default function ReportsPage() {
     for (const l of se.lines) rows.push([l.line, l.label, ...l.cells.map(dollars), dollars(l.total)])
     rows.push([20, 'Total expenses', ...se.totalExpenses.map(dollars), dollars(se.grand.expenses)])
     rows.push([21, 'Income or (loss)', ...se.net.map(dollars), dollars(se.grand.net)])
-    downloadText('doorbooks-schedule-e-' + year + '.csv', toCSV(rows), 'text/csv')
+    downloadText('propman-schedule-e-' + year + '.csv', toCSV(rows), 'text/csv')
   }
 
   if (!hydrated) return <div className="db-skel" style={{ height: 300 }} />

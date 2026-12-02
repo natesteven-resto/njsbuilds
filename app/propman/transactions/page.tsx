@@ -36,7 +36,7 @@ export default function TransactionsPage() {
       const c = categoryById(x.categoryId)
       rows.push([x.date, p?.name ?? '', p?.units.find((u) => u.id === x.unitId)?.label ?? '', x.kind, c.name, c.line ?? '', ((x.kind === 'income' ? 1 : -1) * x.amount / 100).toFixed(2), x.payee, x.memo, x.account])
     }
-    downloadText('doorbooks-transactions.csv', toCSV(rows), 'text/csv')
+    downloadText('propman-transactions.csv', toCSV(rows), 'text/csv')
   }
 
   if (!hydrated) return <div className="db-skel" style={{ height: 300 }} />

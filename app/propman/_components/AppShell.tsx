@@ -10,11 +10,11 @@ import { TransactionForm } from './TransactionForm'
 import { UIContext, type TxPrefill, type UIApi } from './ui'
 
 const NAV = [
-  { href: '/doorbooks', label: 'Dashboard', icon: LayoutDashboard, exact: true },
-  { href: '/doorbooks/properties', label: 'Properties', icon: Building2 },
-  { href: '/doorbooks/transactions', label: 'Transactions', icon: ArrowLeftRight },
-  { href: '/doorbooks/reports', label: 'Reports', icon: ChartColumn },
-  { href: '/doorbooks/settings', label: 'Settings', icon: Settings },
+  { href: '/propman', label: 'Dashboard', icon: LayoutDashboard, exact: true },
+  { href: '/propman/properties', label: 'Properties', icon: Building2 },
+  { href: '/propman/transactions', label: 'Transactions', icon: ArrowLeftRight },
+  { href: '/propman/reports', label: 'Reports', icon: ChartColumn },
+  { href: '/propman/settings', label: 'Settings', icon: Settings },
 ]
 
 interface ToastState { id: number; message: string; action?: { label: string; onClick: () => void } }
@@ -72,10 +72,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <UIContext.Provider value={api}>
       <div className="db-shell">
         <nav className="db-nav" aria-label="Main">
-          <Link href="/doorbooks" className="db-brand">
+          <Link href="/propman" className="db-brand">
             <span className="db-brand-mark"><DoorOpen size={20} /></span>
             <span>
-              <span className="db-brand-name db-display">Doorbooks</span>
+              <span className="db-brand-name db-display">PropMan</span>
               <span className="db-brand-sub" style={{ display: 'block' }}>Books for every door</span>
             </span>
           </Link>
@@ -96,9 +96,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <main className="db-main">
           <div className="db-topbar">
-            <Link href="/doorbooks" className="db-brand" style={{ padding: 0 }}>
+            <Link href="/propman" className="db-brand" style={{ padding: 0 }}>
               <span className="db-brand-mark" style={{ width: 30, height: 30 }}><DoorOpen size={18} /></span>
-              <span className="db-brand-name db-display" style={{ fontSize: 17 }}>Doorbooks</span>
+              <span className="db-brand-name db-display" style={{ fontSize: 17 }}>PropMan</span>
             </Link>
             <span className="db-sub" style={{ fontSize: 12.5, maxWidth: '50%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{db.settings.businessName}</span>
           </div>

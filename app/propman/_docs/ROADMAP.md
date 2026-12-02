@@ -1,11 +1,11 @@
-# Doorbooks — roadmap
+# PropMan — roadmap
 
-Working name: **Doorbooks** ("books for every door"). Rename = one constant in `_components/AppShell.tsx` + `layout.tsx` metadata.
-Dev home: https://www.njsbuilds.com/doorbooks (route `app/doorbooks`, no auth, data in localStorage `njs:doorbooks:v1`).
+Name: **PropMan** (short for Property Manager; renamed from "Doorbooks" on 2026-12-01). Old `/doorbooks` URLs redirect here.
+Dev home: https://www.njsbuilds.com/propman (route `app/propman`, no auth, data in localStorage `njs:propman:v1`).
 
 ## Thesis
 QuickBooks makes landlords fake a property dimension with "classes" and then fight the report builder.
-Doorbooks makes **property** the first thing you tap on every entry, so P&L by property, rent collection and
+PropMan makes **property** the first thing you tap on every entry, so P&L by property, rent collection and
 Schedule E are not reports you build — they are the default views.
 
 ## Phase 1 — web MVP (shipped)
@@ -24,12 +24,12 @@ Schedule E are not reports you build — they are the default views.
 - Auth: magic link + Apple sign-in (needed for the iOS app anyway).
 - Storage adapter: `_lib/store.ts` keeps the same action API; swap the persistence from localStorage to
   Supabase with an offline queue (write locally first, sync in background). One-tap "move my local books to my account".
-- Route guard like Film Room's middleware (scoped to `/doorbooks`), marketing page stays public.
+- Route guard like Film Room's middleware (scoped to `/propman`), marketing page stays public.
 - Attachments: receipt photos → Supabase Storage (or R2), linked to a transaction.
 
 ## Phase 3 — iPhone app
-- Expo (same stack as Hoop Pilot / Chalk), bundle `com.natesteven.doorbooks`.
-- Share `_lib/` as a package (`packages/doorbooks-core`) — types, categories, reports, dates, money.
+- Expo (same stack as Hoop Pilot / Chalk), bundle `com.natesteven.propman`.
+- Share `_lib/` as a package (`packages/propman-core`) — types, categories, reports, dates, money.
 - Screens: Today (rent due + quick add), Properties, Add transaction (camera → receipt), Reports (P&L by property).
 - Local SQLite cache + Supabase sync; works offline at the property.
 - Build method: local Xcode archive, never without an explicit "Build" from Nate.
@@ -43,5 +43,5 @@ Schedule E are not reports you build — they are the default views.
 - Multi-entity: NJS Properties LLC vs S&H Ranch LLC as separate "books".
 
 ## Domain / naming
-- doorbooks.com and doorbooks.app are taken. `landlordledger.com` and `keyledger.com` had no DNS on 2026-11-13 (likely available).
-- Own domain later; njsbuilds.com/doorbooks stays the dev/preview home.
+- (Checked for the old name "Doorbooks") doorbooks.com, doorbooks.app, rentbooks.com and unitbooks.com are taken. `landlordledger.com`, `keyledger.com` and `doorledger.com` had no DNS on 2026-11-13 (likely available — confirm at a registrar).
+- Own domain later; njsbuilds.com/propman stays the dev/preview home.

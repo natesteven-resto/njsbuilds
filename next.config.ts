@@ -8,6 +8,12 @@ const nextConfig: NextConfig = {
       { source: '/pheasanthunt', destination: '/PheasantHunt2026' },
     ]
   },
+  async redirects() {
+    return [
+      { source: '/doorbooks', destination: '/propman', permanent: true },
+      { source: '/doorbooks/:path*', destination: '/propman/:path*', permanent: true },
+    ]
+  },
   serverExternalPackages: ['@react-pdf/renderer'],
 
   images: {

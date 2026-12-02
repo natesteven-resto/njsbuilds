@@ -44,7 +44,7 @@ export default function PropertiesPage() {
           const occ = occupancy(p)
           const type = PROPERTY_TYPES.find((x) => x.id === p.type)?.label ?? p.type
           return (
-            <Link key={p.id} href={'/doorbooks/properties/' + p.id} className="db-card db-prop">
+            <Link key={p.id} href={'/propman/properties/' + p.id} className="db-card db-prop">
               <span className="db-prop-stripe" style={{ background: p.color }} />
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                 <div style={{ minWidth: 0 }}>

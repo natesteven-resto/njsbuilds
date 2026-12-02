@@ -42,7 +42,7 @@ export default function PropertyDetailPage() {
       <div className="db-hero">
         <h1 className="db-display">Property not found</h1>
         <p>It may have been deleted, or this link came from another device.</p>
-        <Link href="/doorbooks/properties" className="db-btn">All properties</Link>
+        <Link href="/propman/properties" className="db-btn">All properties</Link>
       </div>
     )
   }
@@ -56,13 +56,13 @@ export default function PropertyDetailPage() {
   const remove = () => {
     deleteProperty(property.id)
     toast('Deleted ' + property.name + ' and its ' + txs.length + ' transactions')
-    router.push('/doorbooks/properties')
+    router.push('/propman/properties')
   }
 
   return (
     <div className="db-page">
       <div>
-        <Link href="/doorbooks/properties" className="db-btn db-btn-ghost db-btn-sm" style={{ marginLeft: -10, marginBottom: 6 }}><ChevronLeft /> Properties</Link>
+        <Link href="/propman/properties" className="db-btn db-btn-ghost db-btn-sm" style={{ marginLeft: -10, marginBottom: 6 }}><ChevronLeft /> Properties</Link>
         <div className="db-head">
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', minWidth: 0 }}>
             <span style={{ width: 10, alignSelf: 'stretch', borderRadius: 6, background: property.color, flex: 'none' }} />

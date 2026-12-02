@@ -94,7 +94,7 @@ export function buildSample(): DB {
       add({ date: day(m, 5 + Math.floor(rand() * 20)), propertyId: p.id, kind: 'expense', categoryId: 'repairs', amount: j[1] + Math.floor(rand() * 3000), payee: j[0], memo: j[2], account: 'Credit card' })
     }
     // Software
-    add({ date: day(m, 3), propertyId: river.id, kind: 'expense', categoryId: 'software_fees', amount: 1500, payee: 'Doorbooks', memo: 'Bookkeeping', account: 'Credit card' })
+    add({ date: day(m, 3), propertyId: river.id, kind: 'expense', categoryId: 'software_fees', amount: 1500, payee: 'PropMan', memo: 'Bookkeeping', account: 'Credit card' })
   })
 
   // Annual / semiannual items in the window.

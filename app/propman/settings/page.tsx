@@ -35,7 +35,7 @@ export default function SettingsPage() {
   }
 
   const hasData = db.properties.length > 0 || db.transactions.length > 0
-  const bytes = typeof window !== 'undefined' ? (window.localStorage.getItem('njs:doorbooks:v1')?.length ?? 0) : 0
+  const bytes = typeof window !== 'undefined' ? (window.localStorage.getItem('njs:propman:v1')?.length ?? 0) : 0
 
   return (
     <div className="db-page" style={{ maxWidth: 720 }}>
@@ -75,7 +75,7 @@ export default function SettingsPage() {
           <div className="db-sub db-num">{db.properties.length} properties &middot; {db.transactions.length} transactions &middot; {(bytes / 1024).toFixed(1)} KB, stored in this browser only.</div>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          <button type="button" className="db-btn" onClick={() => { downloadText('doorbooks-backup-' + today() + '.json', exportJSON(), 'application/json'); toast('Backup downloaded') }} disabled={!hasData}><Download /> Export backup</button>
+          <button type="button" className="db-btn" onClick={() => { downloadText('propman-backup-' + today() + '.json', exportJSON(), 'application/json'); toast('Backup downloaded') }} disabled={!hasData}><Download /> Export backup</button>
           <button type="button" className="db-btn" onClick={() => fileRef.current?.click()}><Upload /> Import backup</button>
           <input ref={fileRef} type="file" accept="application/json,.json" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) void onImport(f) }} />
         </div>

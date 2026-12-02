@@ -1,4 +1,4 @@
--- Doorbooks — Supabase schema (Phase 2). Mirrors app/doorbooks/_lib/types.ts.
+-- PropMan — Supabase schema (Phase 2). Mirrors app/propman/_lib/types.ts.
 -- Money is integer cents. Dates are DATE (local calendar day, no timezone games).
 
 create extension if not exists "pgcrypto";

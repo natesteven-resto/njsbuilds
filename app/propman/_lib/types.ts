@@ -1,4 +1,4 @@
-// Doorbooks domain model. Pure TypeScript — shared later by the iPhone app and the Supabase schema.
+// PropMan domain model. Pure TypeScript — shared later by the iPhone app and the Supabase schema.
 
 export type PropertyType = 'single' | 'multi' | 'condo' | 'commercial' | 'land' | 'other'
 
