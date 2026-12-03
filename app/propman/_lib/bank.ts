@@ -3,6 +3,7 @@
 // Pure functions only, so it can be tested and later shared with the iPhone app.
 
 import { categoryById } from './categories'
+import { loansMatching } from './loans'
 import { isCurrentTenant } from './reports'
 import type { BankRule, DB, Tenant, TxKind } from './types'
 
@@ -240,7 +241,12 @@ export interface Suggestion {
   why: string
   /** Existing transaction this looks like a copy of. */
   duplicateOf?: string
+  /** A mortgage payment on this loan: booked as interest + principal (+ escrow) when added. */
+  loanId?: string
 }
+
+/** Category placeholder for a mortgage payment that will be split. */
+export const LOAN_CATEGORY = 'mortgage_interest'
 
 export const ruleKey = (kind: TxKind, text: string) => kind + ':' + merchantKey(text)
 
@@ -282,24 +288,41 @@ export function suggest(lines: BankLine[], db: DB): Suggestion[] {
   for (const p of props) for (const u of p.units) if (u.rent > 0) rentUnits.set(u.rent, [...(rentUnits.get(u.rent) ?? []), { propertyId: p.id, unitId: u.id, label: p.name + (p.units.length > 1 ? ' · ' + u.label : '') }])
 
   // Possible duplicates: same kind and amount within 3 days; each existing row absorbs one line.
+  // A split mortgage payment is several rows in the books; compare the bank line against their total.
   const used = new Set<string>()
   const dayMs = 86_400_000
+  const existing: { id: string; kind: TxKind; amount: number; date: string; tx: (typeof db.transactions)[number] }[] = []
+  const groups = new Map<string, (typeof existing)[number]>()
+  for (const t of db.transactions) {
+    if (!t.loanId) { existing.push({ id: t.id, kind: t.kind, amount: t.amount, date: t.date, tx: t }); continue }
+    const key = t.loanId + '|' + t.date
+    const g = groups.get(key)
+    if (g) g.amount += t.amount
+    else groups.set(key, { id: key, kind: 'expense', amount: t.amount, date: t.date, tx: t })
+  }
+  existing.push(...groups.values())
   const findDup = (l: BankLine) => {
     const t0 = Date.parse(l.date)
-    const hit = db.transactions.find((t) => !used.has(t.id) && t.kind === l.kind && t.amount === l.amount && Math.abs(Date.parse(t.date) - t0) <= 3 * dayMs)
+    const hit = existing.find((t) => !used.has(t.id) && t.kind === l.kind && t.amount === l.amount && Math.abs(Date.parse(t.date) - t0) <= 3 * dayMs)
     if (hit) used.add(hit.id)
-    return hit
+    return hit?.tx
   }
+  const loanFor = (id?: string) => db.loans.find((x) => x.id === id && !x.closed && propOk(x.propertyId))
 
   return lines.map((l) => {
     const payee = prettyPayee(l.text)
     const base: Suggestion = { propertyId: only, categoryId: '', payee, skip: false, source: 'none', why: '' }
 
     const dup = findDup(l)
-    if (dup) return { ...base, propertyId: dup.propertyId, unitId: dup.unitId, categoryId: dup.categoryId, payee: dup.payee || payee, skip: true, source: 'duplicate', why: 'Already in your books', duplicateOf: dup.id }
+    if (dup) return { ...base, propertyId: dup.propertyId, unitId: dup.unitId, categoryId: dup.categoryId, payee: dup.payee || payee, loanId: dup.loanId, skip: true, source: 'duplicate', why: 'Already in your books', duplicateOf: dup.id }
 
     const rule: BankRule | undefined = rules.get(ruleKey(l.kind, l.text))
     if (rule?.skip) return { ...base, skip: true, source: 'rule', why: 'You skip these' }
+    // Mortgage: a saved rule for this lender, or the exact monthly payment of one loan.
+    const ruleLoan = l.kind === 'expense' ? loanFor(rule?.loanId) : undefined
+    const amountLoans = l.kind === 'expense' ? loansMatching(db, l.amount) : []
+    const loan = ruleLoan ?? (amountLoans.length === 1 ? amountLoans[0] : undefined)
+    if (loan) return { ...base, propertyId: loan.propertyId, categoryId: LOAN_CATEGORY, loanId: loan.id, payee: loan.lender, source: ruleLoan ? 'rule' : 'history', why: 'Mortgage · split into interest + principal' }
     if (rule && propOk(rule.propertyId) && rule.categoryId) {
       return { ...base, propertyId: rule.propertyId!, unitId: rule.unitId, categoryId: rule.categoryId, payee: rule.payee || payee, source: 'rule', why: 'Same as last time' }
     }

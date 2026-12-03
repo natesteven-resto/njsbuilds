@@ -89,10 +89,10 @@ export function buildSample(): DB {
       }
     }
     // Mortgage — interest + principal, monthly.
-    add({ date: day(m, 1), propertyId: maple.id, kind: 'expense', categoryId: 'mortgage_interest', amount: 61240 - i * 180, payee: 'Emprise Bank', memo: 'Mortgage interest', account: 'Checking' })
-    add({ date: day(m, 1), propertyId: maple.id, kind: 'expense', categoryId: 'mortgage_principal', amount: 28760 + i * 180, payee: 'Emprise Bank', memo: 'Mortgage principal', account: 'Checking' })
-    add({ date: day(m, 1), propertyId: river.id, kind: 'expense', categoryId: 'mortgage_interest', amount: 131500 - i * 210, payee: 'Fidelity Bank', memo: 'Mortgage interest', account: 'Checking' })
-    add({ date: day(m, 1), propertyId: river.id, kind: 'expense', categoryId: 'mortgage_principal', amount: 48500 + i * 210, payee: 'Fidelity Bank', memo: 'Mortgage principal', account: 'Checking' })
+    add({ date: day(m, 1), propertyId: maple.id, kind: 'expense', categoryId: 'mortgage_interest', amount: 61240 - i * 180, payee: 'Emprise Bank', memo: 'Mortgage interest', account: 'Checking', loanId: 'l_maple' })
+    add({ date: day(m, 1), propertyId: maple.id, kind: 'expense', categoryId: 'mortgage_principal', amount: 28760 + i * 180, payee: 'Emprise Bank', memo: 'Mortgage principal', account: 'Checking', loanId: 'l_maple' })
+    add({ date: day(m, 1), propertyId: river.id, kind: 'expense', categoryId: 'mortgage_interest', amount: 131500 - i * 210, payee: 'Fidelity Bank', memo: 'Mortgage interest', account: 'Checking', loanId: 'l_river' })
+    add({ date: day(m, 1), propertyId: river.id, kind: 'expense', categoryId: 'mortgage_principal', amount: 48500 + i * 210, payee: 'Fidelity Bank', memo: 'Mortgage principal', account: 'Checking', loanId: 'l_river' })
     // Utilities the landlord pays (4-plex water/trash).
     add({ date: day(m, 12), propertyId: river.id, kind: 'expense', categoryId: 'utilities', amount: 21800 + Math.floor(rand() * 6000), payee: 'City of Wichita Water', memo: 'Water & trash', account: 'Credit card' })
     // Lawn care in season, snow in winter.
@@ -150,6 +150,11 @@ export function buildSample(): DB {
   return {
     version: 2,
     properties: [maple, oak, river],
+    // Balances as of the day before the first sample payment; interest matches the sample's first month.
+    loans: [
+      { id: 'l_maple', propertyId: maple.id, lender: 'Emprise Bank', payment: 90000, rate: 4.5, balance: 16330667, balanceAsOf: addDays(months[0] + '-01', -1), dueDay: 1, createdAt: now },
+      { id: 'l_river', propertyId: river.id, lender: 'Fidelity Bank', payment: 180000, rate: 6.25, balance: 25248000, balanceAsOf: addDays(months[0] + '-01', -1), dueDay: 1, createdAt: now },
+    ],
     tenants,
     transactions: txs.sort((a, b) => (a.date < b.date ? -1 : 1)),
     issues,

@@ -76,6 +76,7 @@ await as(A, 'a@landlord.test', async () => {
       ('x1', 'bookA', 'pA', 'uA1', current_date, 'income', 'rent', 115000, 'Tenant One'),
       ('x2', 'bookA', 'pA', 'uA2', current_date, 'income', 'rent', 109500, 'Tenant Two'),
       ('x3', 'bookA', 'pA', null, current_date, 'expense', 'repairs', 20000, 'Plumber');
+    insert into loans (id, book_id, property_id, lender, payment, rate, balance, balance_as_of) values ('lA', 'bookA', 'pA', 'Emprise Bank', 90000, 4.5, 16000000, current_date);
     insert into issues (id, book_id, property_id, unit_id, tenant_id, title) values
       ('i1', 'bookA', 'pA', 'uA1', 't1', 'Leaky faucet'), ('i2', 'bookA', 'pA', 'uA2', 't2', 'Noise');
     insert into issue_notes (issue_id, book_id, internal, text) values
@@ -87,7 +88,7 @@ await as(A, 'a@landlord.test', async () => {
 console.log('landlord isolation')
 await as(B, 'b@landlord.test', async () => {
   await db.exec(`insert into books (id, owner_id) values ('bookB', auth.uid())`)
-  for (const t of ['properties', 'units', 'tenants', 'transactions', 'issues', 'issue_notes']) {
+  for (const t of ['properties', 'units', 'loans', 'tenants', 'transactions', 'issues', 'issue_notes']) {
     check('B sees none of A’s ' + t, (await rows('select * from ' + t)).length === 0)
   }
   check('B cannot create a books row for A', !!(await fails(`insert into books (id, owner_id) values ('evil', $1)`, [A])))
@@ -96,6 +97,8 @@ await as(B, 'b@landlord.test', async () => {
   await db.exec(`insert into properties (id, book_id, name) values ('pB', 'bookB', 'B House'); insert into units (id, book_id, property_id, label) values ('uB', 'bookB', 'pB', 'Main')`)
   check('B cannot make a tenant on A’s unit', !!(await fails(`insert into tenants (id, book_id, property_id, unit_id, name, email) values ('tEvil', 'bookB', 'pB', 'uA1', 'me', 'b@landlord.test')`)))
   check('B cannot make a tenant whose unit is in another property', !!(await fails(`insert into tenants (id, book_id, property_id, unit_id, name) values ('tEvil2', 'bookB', 'pB', 'uB', 'x'); update tenants set unit_id = 'uA1' where id = 'tEvil2'`)))
+  check('B cannot put a loan on A’s property', !!(await fails(`insert into loans (id, book_id, property_id, payment, rate, balance_as_of) values ('lEvil', 'bookB', 'pA', 1, 1, current_date)`)))
+  check('B cannot link a payment to A’s loan', !!(await fails(`insert into transactions (id, book_id, property_id, loan_id, date, kind, category_id, amount) values ('xL', 'bookB', 'pB', 'lA', current_date, 'expense', 'mortgage_interest', 1)`)))
   check('B cannot link a transaction to A’s issue', !!(await fails(`insert into transactions (id, book_id, property_id, issue_id, date, kind, category_id, amount) values ('xEvil', 'bookB', 'pB', 'i1', current_date, 'expense', 'repairs', 1)`)))
   check('B cannot update A’s transactions', (await db.query(`update transactions set amount = 1 where id = 'x1'`)).affectedRows === 0)
   check('B cannot delete A’s tenants', (await db.query(`delete from tenants where id = 't1'`)).affectedRows === 0)
@@ -108,12 +111,14 @@ console.log('anonymous')
 await as(null, null, async () => {
   check('anon cannot read books', !!(await fails('select * from books')))
   check('anon cannot read tenants', !!(await fails('select * from tenants')))
+  check('anon cannot read loans', !!(await fails('select * from loans')))
   check('anon cannot call portal_home', !!(await fails('select * from portal_home()')))
 })
 
 console.log('tenant portal')
 await as(T, 'tenant1@test', async () => {
   check('tenant has no direct table access', !!(await fails('select * from properties')) || (await rows('select * from properties')).length === 0)
+  check('tenant sees no loans', !!(await fails('select * from loans')) || (await rows('select * from loans')).length === 0)
   check('tenant sees no transactions', !!(await fails('select * from transactions')) || (await rows('select * from transactions')).length === 0)
   check('portal_home empty before claim', (await rows('select * from portal_home()')).length === 0)
   const claimed = (await rows('select portal_claim() as n'))[0].n

@@ -80,8 +80,21 @@ Still to do in Phase 2:
 - Transactions can name a tenant (`tenantId` / `transactions.tenant_id`); deposit rows without one are matched
   by unit and dates.
 
+### Mortgages (built 2026-12-02)
+- **Mortgage** card on each property: lender, monthly payment, rate, balance (from a statement), optional escrow
+  for taxes / insurance, due day. Shows what's left, paid-this-month, the last three splits and interest so far
+  this year (to check against the lender's Form 1098).
+- **Record payment** splits it: escrow first, then a month's interest on the current balance, the rest to
+  principal (extra payments go to principal). Every part is editable to match the statement; it won't save until
+  the parts add up. Booked as Mortgage interest (line 12), Mortgage principal (not on P&L), Property taxes /
+  Insurance, all tagged with `loanId`.
+- **Bank import** spots a line equal to a loan's payment (or a lender you mapped before) and splits it on import,
+  oldest first so each month uses the new balance. A payment already in the books as split rows is a duplicate.
+- Today: "Next two weeks" shows upcoming mortgage payments; an FYI if one wasn't recorded a week after it was due.
+- Sync: `loans` table + `transactions.loan_id`.
+
 ### Phase 3: money in and out
-- **Banking**: bank CSV import is done (above). Next: split a mortgage payment into interest + principal,
+- **Banking**: bank CSV import and mortgage splits are done (above). Next: true-up interest to the Form 1098,
   match a bank line to an existing manual entry instead of skipping it, Plaid later if worth the cost.
 - Rent payments through the tenant portal (Stripe ACH), auto-recorded as rent income.
 - Per-tenant late fee terms (today it's one setting for everyone); daily late fees.

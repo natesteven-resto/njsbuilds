@@ -1,14 +1,15 @@
 // The "secretary": turns the books, tenants, issues and reminders into one list of things that need you.
 // Pure functions — no React — so the iPhone app and a future email digest can reuse them.
 
-import { daysBetween, fmtDate, monthKey, relDay, today } from './dates'
+import { addMonths, daysBetween, fmtDate, monthKey, monthLabel, relDay, today } from './dates'
 import { fmtMoney } from './money'
 import { depositsDue } from './deposits'
+import { loanThisMonth } from './loans'
 import { currentTenant, rentLines, type RentLine } from './reports'
 import type { DB, Issue, Property, Reminder, Tenant, Unit } from './types'
 
 export type AgendaTone = 'urgent' | 'soon' | 'info'
-export type AgendaKind = 'rent' | 'lease' | 'issue' | 'reminder' | 'vacancy' | 'deposit'
+export type AgendaKind = 'rent' | 'lease' | 'issue' | 'reminder' | 'vacancy' | 'deposit' | 'loan'
 
 export interface AgendaItem {
   id: string
@@ -69,6 +70,24 @@ export function buildAgenda(db: DB, on: string = today()): AgendaItem[] {
       date: d.dueBy,
       property: p,
       href: '/propman/tenants/' + d.tenant.id + '#deposit',
+    })
+  }
+
+  // Mortgage payments not recorded a week after they were due (FYI: often they come in with the bank import).
+  for (const l of db.loans) {
+    const p = props.get(l.propertyId)
+    if (!p || l.closed) continue
+    const m = loanThisMonth(db, l, on)
+    if (m.paid || !m.due || daysBetween(m.due, on) < 7) continue
+    items.push({
+      id: 'loan:' + l.id,
+      kind: 'loan',
+      tone: 'info',
+      title: 'Record the ' + monthLabel(monthKey(on)).split(' ')[0] + ' mortgage payment',
+      detail: p.name + ' · ' + l.lender + ' · ' + fmtMoney(l.payment) + ' was due ' + fmtDate(m.due) + '. Add it on the property, or bring it in with a bank import.',
+      date: m.due,
+      property: p,
+      href: '/propman/properties/' + p.id,
     })
   }
 
@@ -175,6 +194,14 @@ export function upcoming(db: DB, days: number, on: string = today()): UpcomingIt
   for (const t of db.tenants) {
     if (t.moveOut || !within(t.leaseEnd)) continue
     out.push({ date: t.leaseEnd!, title: 'Lease ends · ' + t.name, detail: props.get(t.propertyId)?.name ?? '', kind: 'lease', href: '/propman/tenants/' + t.id })
+  }
+  for (const l of db.loans) {
+    if (l.closed || !l.dueDay) continue
+    const m = loanThisMonth(db, l, on)
+    const next = m.due ? addMonths(m.due, 1) : null
+    for (const due of [m.paid ? null : m.due, next]) {
+      if (due && within(due)) out.push({ date: due, title: 'Mortgage · ' + fmtMoney(l.payment, { cents: false }), detail: (props.get(l.propertyId)?.name ?? '') + ' · ' + l.lender, kind: 'loan', href: '/propman/properties/' + l.propertyId })
+    }
   }
   for (const line of rentLines(db, monthKey(on), on)) {
     if (line.state === 'upcoming' && within(line.due)) out.push({ date: line.due, title: 'Rent due · ' + line.tenant.name, detail: unitName(line.property, line.unit), kind: 'rent' })

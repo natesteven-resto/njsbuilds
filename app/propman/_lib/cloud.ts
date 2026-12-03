@@ -9,7 +9,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { useSyncExternalStore } from 'react'
 import { getPropManConfig } from '@/lib/propman-config'
 import { applyFromCloud, enterCloud, getDB, leaveCloud, readCloudCache } from './store'
-import { emptyDB, type BankRule, type DB, type LateFee, type Issue, type IssueNote, type Property, type Reminder, type Tenant, type Transaction } from './types'
+import { emptyDB, type BankRule, type DB, type LateFee, type Issue, type IssueNote, type Loan, type Property, type Reminder, type Tenant, type Transaction } from './types'
 
 // ── Client ──────────────────────────────────────────────────────
 
@@ -49,7 +49,7 @@ export function useCloudStatus(): CloudStatus {
 // ── Rows ────────────────────────────────────────────────────────
 
 type Row = Record<string, unknown> & { id: string }
-const TABLES = ['properties', 'units', 'tenants', 'issues', 'transactions', 'issue_notes', 'reminders'] as const
+const TABLES = ['properties', 'units', 'loans', 'tenants', 'issues', 'transactions', 'issue_notes', 'reminders'] as const
 type Table = (typeof TABLES)[number]
 type Rows = Record<Table, Row[]>
 
@@ -67,6 +67,11 @@ export function toRows(db: DB, bookId: string): Rows {
       color: p.color, purchase_price: n(p.purchasePrice), purchase_date: n(p.purchaseDate), archived: !!p.archived, created_at: iso(p.createdAt),
     })),
     units: db.properties.flatMap((p) => p.units.map((u, i) => ({ id: u.id, book_id: bookId, property_id: p.id, label: u.label, rent: u.rent, sort: i }))),
+    loans: db.loans.map((l) => ({
+      id: l.id, book_id: bookId, property_id: l.propertyId, lender: l.lender, payment: l.payment, rate: l.rate, balance: l.balance,
+      balance_as_of: l.balanceAsOf, escrow_taxes: l.escrowTaxes ?? 0, escrow_insurance: l.escrowInsurance ?? 0, due_day: n(l.dueDay),
+      closed: !!l.closed, created_at: iso(l.createdAt),
+    })),
     tenants: db.tenants.map((t) => ({
       id: t.id, book_id: bookId, property_id: t.propertyId, unit_id: t.unitId, name: t.name, email: t.email, phone: t.phone,
       lease_start: n(t.leaseStart), lease_end: n(t.leaseEnd), due_day: t.dueDay, deposit: n(t.deposit), move_out: n(t.moveOut),
@@ -79,7 +84,7 @@ export function toRows(db: DB, bookId: string): Rows {
     })),
     transactions: db.transactions.map((t) => ({
       id: t.id, book_id: bookId, property_id: t.propertyId, unit_id: n(t.unitId), issue_id: issueOfTx.get(t.id) ?? null, date: t.date,
-      kind: t.kind, category_id: t.categoryId, amount: t.amount, payee: t.payee, memo: t.memo, account: t.account, bank_text: t.bankText ?? '', tenant_id: n(t.tenantId), created_at: iso(t.createdAt),
+      kind: t.kind, category_id: t.categoryId, amount: t.amount, payee: t.payee, memo: t.memo, account: t.account, bank_text: t.bankText ?? '', tenant_id: n(t.tenantId), loan_id: n(t.loanId), created_at: iso(t.createdAt),
     })),
     issue_notes: db.issues.flatMap((i) => i.notes.map((x) => ({
       id: x.id ?? i.id + ':' + x.at, issue_id: i.id, book_id: bookId, author: x.author ?? 'landlord',
@@ -113,6 +118,12 @@ export function fromRows(rows: Rows, book: BookRow, prev: DB): DB {
     purchaseDate: d(p.purchase_date), archived: !!p.archived, createdAt: ms(p.created_at),
     units: (units.get(p.id) ?? []).sort((a, b) => (a.sort as number) - (b.sort as number)).map((u) => ({ id: u.id, label: u.label as string, rent: Number(u.rent) })),
   }))
+  const loans: Loan[] = rows.loans.map((l) => ({
+    id: l.id, propertyId: l.property_id as string, lender: l.lender as string, payment: Number(l.payment), rate: Number(l.rate),
+    balance: Number(l.balance), balanceAsOf: d(l.balance_as_of) ?? '', escrowTaxes: Number(l.escrow_taxes) || undefined,
+    escrowInsurance: Number(l.escrow_insurance) || undefined, dueDay: (l.due_day as number | null) ?? undefined,
+    closed: l.closed ? true : undefined, createdAt: ms(l.created_at),
+  }))
   const tenants: Tenant[] = rows.tenants.map((t) => ({
     id: t.id, propertyId: t.property_id as string, unitId: t.unit_id as string, name: t.name as string, email: t.email as string, phone: t.phone as string,
     leaseStart: d(t.lease_start), leaseEnd: d(t.lease_end), dueDay: t.due_day as number, deposit: t.deposit == null ? undefined : Number(t.deposit),
@@ -130,7 +141,7 @@ export function fromRows(rows: Rows, book: BookRow, prev: DB): DB {
   }))
   const transactions: Transaction[] = rows.transactions.map((t) => ({
     id: t.id, date: d(t.date) ?? '', propertyId: t.property_id as string, unitId: (t.unit_id as string | null) ?? undefined, kind: t.kind as Transaction['kind'],
-    categoryId: t.category_id as string, amount: Number(t.amount), payee: t.payee as string, memo: t.memo as string, account: t.account as string, bankText: (t.bank_text as string | null) || undefined, tenantId: (t.tenant_id as string | null) ?? undefined,
+    categoryId: t.category_id as string, amount: Number(t.amount), payee: t.payee as string, memo: t.memo as string, account: t.account as string, bankText: (t.bank_text as string | null) || undefined, tenantId: (t.tenant_id as string | null) ?? undefined, loanId: (t.loan_id as string | null) ?? undefined,
     createdAt: ms(t.created_at), updatedAt: ms(t.updated_at),
   }))
   const reminders: Reminder[] = rows.reminders.map((r) => ({
@@ -139,7 +150,7 @@ export function fromRows(rows: Rows, book: BookRow, prev: DB): DB {
     createdAt: ms(r.created_at),
   }))
   return {
-    version: 2, properties, tenants, transactions, issues, reminders,
+    version: 2, properties, loans, tenants, transactions, issues, reminders,
     settings: { ...prev.settings, businessName: book.business_name, accounts: book.accounts, graceDays: book.grace_days, bankRules: book.bank_rules ?? [],
       lateFee: { mode: book.late_fee_mode ?? 'none', value: Number(book.late_fee_value ?? 0) }, depositReturnDays: book.deposit_return_days ?? 30 },
   }

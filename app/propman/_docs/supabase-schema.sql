@@ -61,6 +61,25 @@ create table public.units (
   foreign key (property_id, book_id) references public.properties(id, book_id) on delete cascade
 );
 
+-- Mortgages. Each payment is booked as transactions (interest / principal / escrow) with loan_id set.
+create table public.loans (
+  id text primary key,
+  book_id text not null references public.books(id) on delete cascade,
+  property_id text not null,
+  lender text not null default '',
+  payment bigint not null check (payment > 0),
+  rate numeric not null check (rate >= 0 and rate < 100),
+  balance bigint not null default 0 check (balance >= 0),
+  balance_as_of date not null,
+  escrow_taxes bigint not null default 0 check (escrow_taxes >= 0),
+  escrow_insurance bigint not null default 0 check (escrow_insurance >= 0),
+  due_day int check (due_day between 1 and 28),
+  closed boolean not null default false,
+  created_at timestamptz not null default now(),
+  unique (id, book_id),
+  foreign key (property_id, book_id) references public.properties(id, book_id) on delete cascade
+);
+
 create table public.tenants (
   id text primary key,
   book_id text not null references public.books(id) on delete cascade,
@@ -139,13 +158,15 @@ create table public.transactions (
   account text not null default '',
   bank_text text not null default '',  -- the bank's own description, for imported rows
   tenant_id text,                      -- who it's from / for (deposits, rent); older rows leave it empty
+  loan_id text,                        -- part of a split mortgage payment
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (id, book_id),
   foreign key (property_id, book_id) references public.properties(id, book_id) on delete cascade,
   foreign key (unit_id, book_id) references public.units(id, book_id) on delete set null (unit_id),
   foreign key (issue_id, book_id) references public.issues(id, book_id) on delete set null (issue_id),
-  foreign key (tenant_id, book_id) references public.tenants(id, book_id) on delete set null (tenant_id)
+  foreign key (tenant_id, book_id) references public.tenants(id, book_id) on delete set null (tenant_id),
+  foreign key (loan_id, book_id) references public.loans(id, book_id) on delete set null (loan_id)
 );
 
 create table public.reminders (
@@ -218,6 +239,7 @@ $$;
 alter table public.books enable row level security;
 alter table public.properties enable row level security;
 alter table public.units enable row level security;
+alter table public.loans enable row level security;
 alter table public.tenants enable row level security;
 alter table public.issues enable row level security;
 alter table public.issue_notes enable row level security;
@@ -231,6 +253,8 @@ create policy "landlord books" on public.books for all to authenticated
 create policy "landlord properties" on public.properties for all to authenticated
   using (public.is_my_book(book_id)) with check (public.is_my_book(book_id));
 create policy "landlord units" on public.units for all to authenticated
+  using (public.is_my_book(book_id)) with check (public.is_my_book(book_id));
+create policy "landlord loans" on public.loans for all to authenticated
   using (public.is_my_book(book_id)) with check (public.is_my_book(book_id));
 create policy "landlord tenants" on public.tenants for all to authenticated
   using (public.is_my_book(book_id)) with check (public.is_my_book(book_id));
@@ -248,12 +272,12 @@ create policy "landlord attachments" on public.attachments for all to authentica
 -- Tenants get no table policies at all: everything they see or do goes through portal_* functions below.
 
 grant select, insert, update, delete on
-  public.books, public.properties, public.units, public.tenants, public.issues,
+  public.books, public.properties, public.units, public.loans, public.tenants, public.issues,
   public.issue_notes, public.transactions, public.reminders, public.attachments
   to authenticated;
 -- Nothing for anon.
 revoke all on
-  public.books, public.properties, public.units, public.tenants, public.issues,
+  public.books, public.properties, public.units, public.loans, public.tenants, public.issues,
   public.issue_notes, public.transactions, public.reminders, public.attachments
   from anon;
 

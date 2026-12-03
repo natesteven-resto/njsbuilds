@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { BellRing, ChevronLeft, Pencil, Plus, Trash2, Wrench } from 'lucide-react'
 import { Legend, MonthlyBars } from '../../../_components/Charts'
+import { LoanCard } from '../../../_components/LoanCard'
 import { Money } from '../../../_components/Money'
 import { PropertyForm } from '../../../_components/PropertyForm'
 import { RangePicker, useRange } from '../../../_components/RangePicker'
@@ -168,6 +169,7 @@ export default function PropertyDetailPage() {
             </div>
           )}
         </div>
+        <LoanCard property={property} />
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(280px, 1fr)', gap: 16 }} className="db-detail-grid">

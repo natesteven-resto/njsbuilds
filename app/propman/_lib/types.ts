@@ -128,6 +128,8 @@ export interface Transaction {
   bankText?: string
   /** Who it's from / for, when it matters (deposits, rent). Older rows leave it empty. */
   tenantId?: string
+  /** Part of a mortgage payment on this loan (the payment is split into interest, principal and escrow rows). */
+  loanId?: string
   createdAt: number
   updatedAt: number
 }
@@ -162,11 +164,36 @@ export interface BankRule {
   unitId?: string
   categoryId?: string
   payee?: string
+  /** A mortgage payment on this loan (split when imported). */
+  loanId?: string
+}
+
+/** A mortgage (or other loan) on a property. Payments are split into interest, principal and escrow. */
+export interface Loan {
+  id: string
+  propertyId: string
+  lender: string
+  /** The usual monthly payment, cents (everything: principal, interest and any escrow). */
+  payment: number
+  /** Annual interest rate, percent (6.25 = 6.25%). */
+  rate: number
+  /** Principal still owed, cents, as of `balanceAsOf` (from a loan statement). */
+  balance: number
+  balanceAsOf: string
+  /** Monthly escrow for property taxes / insurance included in the payment, cents. */
+  escrowTaxes?: number
+  escrowInsurance?: number
+  /** Day of month the payment is due (1–28). */
+  dueDay?: number
+  /** Paid off / refinanced: kept for history. */
+  closed?: boolean
+  createdAt: number
 }
 
 export interface DB {
   version: 2
   properties: Property[]
+  loans: Loan[]
   tenants: Tenant[]
   transactions: Transaction[]
   issues: Issue[]
@@ -191,6 +218,7 @@ export function emptyDB(): DB {
   return {
     version: 2,
     properties: [],
+    loans: [],
     tenants: [],
     transactions: [],
     issues: [],

@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from 'react'
 import { addMonths } from './dates'
-import { emptyDB, REPEATS, type BankRule, type DB, type Issue, type Property, type Reminder, type Settings, type Tenant, type Transaction } from './types'
+import { emptyDB, REPEATS, type BankRule, type DB, type Loan, type Issue, type Property, type Reminder, type Settings, type Tenant, type Transaction } from './types'
 import { buildSample } from './sample'
 
 export const STORAGE_KEY = 'njs:propman:v1'
@@ -57,6 +57,7 @@ function normalize(raw: unknown): DB | null {
   return {
     version: 2,
     properties,
+    loans: Array.isArray(r.loans) ? r.loans : [],
     tenants,
     transactions: r.transactions,
     issues: (Array.isArray(r.issues) ? r.issues : []).map((i) => ({
@@ -226,6 +227,7 @@ export function deleteProperty(id: string) {
   set({
     ...db,
     properties: db.properties.filter((p) => p.id !== id),
+    loans: db.loans.filter((l) => l.propertyId !== id),
     tenants: db.tenants.filter((t) => t.propertyId !== id),
     transactions: db.transactions.filter((t) => t.propertyId !== id),
     issues: db.issues.filter((i) => i.propertyId !== id),
@@ -349,6 +351,35 @@ export function importBankTransactions(rows: Omit<Transaction, 'id' | 'createdAt
     transactions: [...db.transactions, ...txs],
     settings: { ...db.settings, bankRules, lastAccount: rows[0]?.account || db.settings.lastAccount },
   })
+  return txs
+}
+
+// Loans (mortgages)
+
+export function addLoan(l: Omit<Loan, 'id' | 'createdAt'>): Loan {
+  const loan: Loan = { ...l, id: uid(), createdAt: Date.now() }
+  set({ ...db, loans: [...db.loans, loan] })
+  return loan
+}
+
+export function updateLoan(id: string, patch: Partial<Loan>) {
+  set({ ...db, loans: db.loans.map((l) => (l.id === id ? { ...l, ...patch, id } : l)) })
+}
+
+/** Remove a loan. Its past payments stay in the books, just no longer linked. */
+export function deleteLoan(id: string) {
+  set({
+    ...db,
+    loans: db.loans.filter((l) => l.id !== id),
+    transactions: db.transactions.map((t) => (t.loanId === id ? { ...t, loanId: undefined } : t)),
+  })
+}
+
+/** Add several transactions at once (a split payment). */
+export function addTransactions(rows: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>[]): Transaction[] {
+  const now = Date.now()
+  const txs = rows.map((t, i): Transaction => ({ ...t, id: uid(), createdAt: now + i, updatedAt: now + i }))
+  set({ ...db, transactions: [...db.transactions, ...txs], settings: { ...db.settings, lastAccount: rows[0]?.account || db.settings.lastAccount } })
   return txs
 }
 

@@ -5,9 +5,10 @@ import { useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Check, CircleHelp, FileUp, Landmark, RotateCcw, SlidersHorizontal, Undo2 } from 'lucide-react'
 import { EmptyState } from '../../_components/EmptyState'
 import { useUI } from '../../_components/ui'
-import { guessColumns, parseCSV, readLines, ruleKey, suggest, type BankLine, type ColumnMap, type MatchSource, type Suggestion } from '../../_lib/bank'
+import { guessColumns, LOAN_CATEGORY, parseCSV, readLines, ruleKey, suggest, type BankLine, type ColumnMap, type MatchSource, type Suggestion } from '../../_lib/bank'
 import { categoriesFor } from '../../_lib/categories'
 import { fmtDate } from '../../_lib/dates'
+import { splitPayment, splitTransactions } from '../../_lib/loans'
 import { fmtMoney } from '../../_lib/money'
 import { importBankTransactions, removeTransactions, useDB, useHydrated } from '../../_lib/store'
 import type { BankRule, DB } from '../../_lib/types'
@@ -42,7 +43,7 @@ export default function ImportPage() {
   const [account, setAccount] = useState('')
   const [filter, setFilter] = useState<Filter>('needs')
   const [showCols, setShowCols] = useState(false)
-  const [done, setDone] = useState<{ ids: string[]; rules: number } | null>(null)
+  const [done, setDone] = useState<{ ids: string[]; rules: number; lines: number; loans: number } | null>(null)
 
   const properties = useMemo(() => db.properties.filter((p) => !p.archived), [db.properties])
   const acct = account || db.settings.lastAccount || db.settings.accounts[0] || ''
@@ -101,7 +102,7 @@ export default function ImportPage() {
       return all.map((it, i) => {
         if (i === idx) return { ...it, s: nextS }
         if (it.key !== target.key || it.s.source === 'you' || it.s.source === 'duplicate') return it
-        return { ...it, s: { ...it.s, propertyId: nextS.propertyId, unitId: nextS.unitId, categoryId: nextS.categoryId, payee: nextS.payee, skip: nextS.skip, source: 'copied', why: 'Same as your pick above' } }
+        return { ...it, s: { ...it.s, propertyId: nextS.propertyId, unitId: nextS.unitId, categoryId: nextS.categoryId, loanId: nextS.loanId, payee: nextS.payee, skip: nextS.skip, source: 'copied', why: 'Same as your pick above' } }
       })
     })
   }
@@ -116,13 +117,27 @@ export default function ImportPage() {
       if ((it.s.source !== 'you' && it.s.source !== 'copied') || seen.has(it.key)) continue
       seen.add(it.key)
       if (it.s.skip) rules.push({ key: it.key, skip: true })
-      else if (it.s.propertyId && it.s.categoryId) rules.push({ key: it.key, propertyId: it.s.propertyId, unitId: it.s.unitId || undefined, categoryId: it.s.categoryId, payee: it.s.payee })
+      else if (it.s.propertyId && it.s.categoryId) rules.push({ key: it.key, propertyId: it.s.propertyId, unitId: it.s.unitId || undefined, categoryId: it.s.categoryId, payee: it.s.payee, loanId: it.s.loanId })
     }
-    const txs = importBankTransactions(ready.map((it) => ({
-      date: it.line.date, propertyId: it.s.propertyId, unitId: it.s.unitId || undefined, kind: it.line.kind, categoryId: it.s.categoryId,
-      amount: it.line.amount, payee: it.s.payee, memo: '', account: acct, bankText: it.line.text,
-    })), rules)
-    setDone({ ids: txs.map((t) => t.id), rules: rules.length })
+    // Mortgage payments become interest + principal (+ escrow) rows. Oldest first, so each month's
+    // interest uses the balance after the previous month's principal.
+    const work = { ...db, transactions: [...db.transactions] }
+    const rows: Parameters<typeof importBankTransactions>[0] = []
+    for (const it of [...ready].sort((a, b) => a.line.date.localeCompare(b.line.date))) {
+      const loan = it.s.loanId ? db.loans.find((l) => l.id === it.s.loanId) : undefined
+      if (!loan) {
+        rows.push({
+          date: it.line.date, propertyId: it.s.propertyId, unitId: it.s.unitId || undefined, kind: it.line.kind, categoryId: it.s.categoryId,
+          amount: it.line.amount, payee: it.s.payee, memo: '', account: acct, bankText: it.line.text,
+        })
+        continue
+      }
+      const parts = splitTransactions(loan, splitPayment(work, loan, it.line.amount, it.line.date), { date: it.line.date, account: acct, bankText: it.line.text })
+      rows.push(...parts)
+      work.transactions.push(...parts.map((p, i) => ({ ...p, id: 'tmp' + it.line.n + ':' + i, createdAt: 0, updatedAt: 0 })))
+    }
+    const txs = importBankTransactions(rows, rules)
+    setDone({ ids: txs.map((t) => t.id), rules: rules.length, lines: ready.length, loans: ready.filter((it) => it.s.loanId).length })
     setItems([])
     setRows([])
   }
@@ -130,7 +145,7 @@ export default function ImportPage() {
   const undo = () => {
     if (!done) return
     removeTransactions(done.ids)
-    toast('Import undone. ' + done.ids.length + ' transactions removed.')
+    toast('Import undone. ' + done.lines + ' transactions removed.')
     reset()
   }
 
@@ -140,7 +155,8 @@ export default function ImportPage() {
       <div className="db-page" style={{ gap: 14, maxWidth: 640 }}>
         <div className="db-card db-card-pad" style={{ textAlign: 'center', display: 'grid', gap: 10, justifyItems: 'center', padding: '32px 20px' }}>
           <span className="db-avatar" style={{ background: 'var(--db-income)', width: 48, height: 48 }}><Check /></span>
-          <h1 className="db-h1 db-display" style={{ margin: 0 }}>Added {done.ids.length} transaction{done.ids.length === 1 ? '' : 's'}</h1>
+          <h1 className="db-h1 db-display" style={{ margin: 0 }}>Added {done.lines} transaction{done.lines === 1 ? '' : 's'}</h1>
+          {done.loans > 0 && <p className="db-sub" style={{ margin: 0 }}>{done.loans} mortgage payment{done.loans === 1 ? ' was' : 's were'} split into interest and principal.</p>}
           <p className="db-sub" style={{ margin: 0 }}>
             {done.rules ? <>PropMan remembered {done.rules} of your choices, so next time those sort themselves.</> : <>Next time, PropMan will recognize these.</>}
           </p>
@@ -296,6 +312,7 @@ function ImportRow({ it, db, onChange }: { it: Item; db: DB; onChange: (p: Parti
   const state = stateOf(s)
   const prop = db.properties.find((p) => p.id === s.propertyId)
   const cats = categoriesFor(line.kind)
+  const loans = line.kind === 'expense' ? db.loans.filter((l) => l.propertyId === s.propertyId && !l.closed) : []
   const pill = SOURCE_PILL[s.source]
   return (
     <div className={'db-imp' + (state === 'skipped' ? ' is-skipped' : '')}>
@@ -313,19 +330,26 @@ function ImportRow({ it, db, onChange }: { it: Item; db: DB; onChange: (p: Parti
         </div>
       ) : (
         <div className="db-imp-fields">
-          <select className="db-select" aria-label="Property" value={s.propertyId} onChange={(e) => (e.target.value === '__skip' ? onChange({ skip: true }) : onChange({ propertyId: e.target.value, unitId: undefined }))}>
+          <select className="db-select" aria-label="Property" value={s.propertyId} onChange={(e) => (e.target.value === '__skip' ? onChange({ skip: true }) : onChange({ propertyId: e.target.value, unitId: undefined, loanId: undefined, ...(s.loanId ? { categoryId: '' } : {}) }))}>
             <option value="">Which property?</option>
             {db.properties.filter((p) => !p.archived).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             <option value="__skip">Not a rental — skip</option>
           </select>
-          {prop && prop.units.length > 1 && (
+          {prop && prop.units.length > 1 && !s.loanId && (
             <select className="db-select" aria-label="Unit" value={s.unitId ?? ''} onChange={(e) => onChange({ unitId: e.target.value || undefined })}>
               <option value="">Whole property</option>
               {prop.units.map((u) => <option key={u.id} value={u.id}>{u.label}</option>)}
             </select>
           )}
-          <select className="db-select" aria-label="Category" value={s.categoryId} onChange={(e) => onChange({ categoryId: e.target.value })}>
+          <select className="db-select" aria-label="Category" value={s.loanId ? 'loan:' + s.loanId : s.categoryId} onChange={(e) => {
+            const v = e.target.value
+            if (v.startsWith('loan:')) {
+              const loan = loans.find((l) => l.id === v.slice(5))
+              onChange({ categoryId: LOAN_CATEGORY, loanId: loan?.id, unitId: undefined, payee: loan?.lender || s.payee })
+            } else onChange({ categoryId: v, loanId: undefined })
+          }}>
             <option value="">{line.kind === 'income' ? 'What is this money?' : 'What was it for?'}</option>
+            {loans.map((l) => <option key={l.id} value={'loan:' + l.id}>Mortgage payment, split ({l.lender})</option>)}
             {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
           {s.why && pill && <span className={'db-pill ' + pill} style={{ alignSelf: 'center' }}>{s.why}</span>}

@@ -1,6 +1,7 @@
 // Bank import checks. Run from the repo root: npx tsx app/propman/_docs/bank-test.mts
 import { parseCSV, guessColumns, readLines, merchantKey, prettyPayee, suggest, parseAmount, parseBankDate } from '../_lib/bank'
 import { buildSample } from '../_lib/sample'
+import { loanBalance, splitPayment, splitTransactions } from '../_lib/loans'
 let pass = 0, fail = 0
 const check = (n: string, ok: boolean, x: unknown = '') => { if (ok) pass++; else fail++; console.log((ok ? '  ok   ' : '  FAIL ') + n + (ok ? '' : ' :: ' + JSON.stringify(x))) }
 
@@ -51,7 +52,7 @@ check('zelle payee is the person', prettyPayee('Zelle payment from MARIA GARCIA 
 const db = buildSample()
 const t = db.tenants.find((x) => !x.moveOut)!
 const u = db.properties.find((p) => p.id === t.propertyId)!.units.find((x) => x.id === t.unitId)!
-const someTx = db.transactions.find((x) => x.kind === 'expense' && x.payee)!
+const someTx = db.transactions.find((x) => x.kind === 'expense' && x.payee && !x.loanId)!
 const lines = [
   { n: 0, date: '2026-12-15', text: 'Zelle payment from ' + t.name.toUpperCase() + ' Conf# zz', kind: 'income' as const, amount: 99999 },
   { n: 1, date: '2026-12-15', text: 'POS ' + someTx.payee.toUpperCase() + ' #999', kind: 'expense' as const, amount: 123457 },
@@ -67,5 +68,34 @@ console.log('        rent guess:', s[3].source, s[3].why)
 check('unknown → needs you', s[4].source === 'none' && !s[4].categoryId, s[4])
 db.settings.bankRules = [{ key: 'expense:starbucks', skip: true }]
 check('skip rule', suggest(lines, db)[4].skip && suggest(lines, db)[4].source === 'rule')
+
+// Mortgages
+{
+  const db2 = buildSample()
+  const loan = db2.loans.find((l) => l.id === 'l_maple')!
+  const lastPaid = db2.transactions.filter((t) => t.loanId === loan.id).map((t) => t.date).sort().pop()!
+  const ml = [
+    { n: 0, date: '2027-03-01', text: 'EMPRISE BANK MTG PMT 0012345', kind: 'expense' as const, amount: loan.payment },
+    { n: 1, date: lastPaid, text: 'EMPRISE BANK MTG PMT 0012345', kind: 'expense' as const, amount: loan.payment },
+  ]
+  const ms = suggest(ml, db2)
+  check('a bank line equal to the mortgage payment is matched to the loan', ms[0].loanId === loan.id && ms[0].propertyId === loan.propertyId, ms[0])
+  check('an already-recorded split payment (several rows) is spotted as a duplicate', ms[1].source === 'duplicate', ms[1])
+  const bal = loanBalance(db2, loan)
+  const sp = splitPayment(db2, loan, loan.payment, '2027-03-01')
+  check('split adds up to the payment', sp.interest + sp.principal + sp.taxes + sp.insurance === loan.payment, sp)
+  check('interest is a month of the rate on the balance', sp.interest === Math.round(bal * loan.rate / 1200), { sp, bal })
+  const esc = { ...loan, escrowTaxes: 15000, escrowInsurance: 8000 }
+  const se = splitPayment(db2, esc, loan.payment + 23000, '2027-03-01')
+  check('escrow comes off first, then interest and principal', se.taxes === 15000 && se.insurance === 8000 && se.interest === sp.interest && se.principal === sp.principal, se)
+  const extra = splitPayment(db2, loan, loan.payment + 50000, '2027-03-01')
+  check('extra paid goes to principal', extra.principal === sp.principal + 50000 && extra.interest === sp.interest)
+  const rows = splitTransactions(loan, sp, { date: '2027-03-01', account: 'Checking' })
+  check('split books interest and principal rows tagged to the loan', rows.length === 2 && rows.every((r) => r.loanId === loan.id) && rows.some((r) => r.categoryId === 'mortgage_interest'))
+  db2.transactions.push(...rows.map((r, i) => ({ ...r, id: 'n' + i, createdAt: 0, updatedAt: 0 })))
+  check('principal paid lowers the balance', loanBalance(db2, loan) === bal - sp.principal)
+  const next = splitPayment(db2, loan, loan.payment, '2027-04-01')
+  check('next month: a little less interest, a little more principal', next.interest < sp.interest && next.principal > sp.principal, { sp, next })
+}
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
