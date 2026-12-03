@@ -23,6 +23,8 @@ create table public.books (
   business_name text not null default 'My Rentals',
   accounts text[] not null default array['Checking', 'Credit card', 'Cash'],
   grace_days int not null default 5 check (grace_days between 0 and 28),
+  -- Remembered bank-import choices: [{key, skip?, propertyId?, unitId?, categoryId?, payee?}]
+  bank_rules jsonb not null default '[]'::jsonb check (jsonb_typeof(bank_rules) = 'array'),
   created_at timestamptz not null default now()
 );
 
@@ -129,6 +131,7 @@ create table public.transactions (
   payee text not null default '',
   memo text not null default '',
   account text not null default '',
+  bank_text text not null default '',  -- the bank's own description, for imported rows
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (id, book_id),

@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from 'react'
 import { addMonths } from './dates'
-import { emptyDB, REPEATS, type DB, type Issue, type Property, type Reminder, type Settings, type Tenant, type Transaction } from './types'
+import { emptyDB, REPEATS, type BankRule, type DB, type Issue, type Property, type Reminder, type Settings, type Tenant, type Transaction } from './types'
 import { buildSample } from './sample'
 
 export const STORAGE_KEY = 'njs:propman:v1'
@@ -330,6 +330,30 @@ export function linkTransactionToIssue(issueId: string, txId: string) {
   const issue = db.issues.find((i) => i.id === issueId)
   if (!issue || issue.transactionIds.includes(txId)) return
   updateIssue(issueId, { transactionIds: [...issue.transactionIds, txId] })
+}
+
+/** Bank import: add many transactions at once and remember the choices for next time. */
+export function importBankTransactions(rows: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>[], rules: BankRule[]): Transaction[] {
+  const now = Date.now()
+  const txs = rows.map((t, i): Transaction => ({ ...t, id: uid(), createdAt: now + i, updatedAt: now + i }))
+  const fresh = new Set(rules.map((r) => r.key))
+  const bankRules = [...rules, ...(db.settings.bankRules ?? []).filter((r) => !fresh.has(r.key))].slice(0, 600)
+  set({
+    ...db,
+    transactions: [...db.transactions, ...txs],
+    settings: { ...db.settings, bankRules, lastAccount: rows[0]?.account || db.settings.lastAccount },
+  })
+  return txs
+}
+
+/** Undo a bank import. */
+export function removeTransactions(ids: string[]) {
+  const gone = new Set(ids)
+  set({
+    ...db,
+    transactions: db.transactions.filter((t) => !gone.has(t.id)),
+    issues: db.issues.map((i) => (i.transactionIds.some((t) => gone.has(t)) ? { ...i, transactionIds: i.transactionIds.filter((t) => !gone.has(t)) } : i)),
+  })
 }
 
 export function restoreTransaction(tx: Transaction) {

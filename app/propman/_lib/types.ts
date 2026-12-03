@@ -120,6 +120,8 @@ export interface Transaction {
   memo: string
   /** Payment account label, e.g. "Checking ••1234". */
   account: string
+  /** The bank's original description, for rows that came in through bank import. */
+  bankText?: string
   createdAt: number
   updatedAt: number
 }
@@ -131,6 +133,19 @@ export interface Settings {
   lastAccount?: string
   /** Days after the due day before unpaid rent shows as late. */
   graceDays: number
+  /** Remembered choices from bank imports, keyed by kind + merchant. */
+  bankRules?: BankRule[]
+}
+
+/** "Every time HOME DEPOT shows up as money out, it's Repairs at Maple" — or "skip it, that's personal". */
+export interface BankRule {
+  /** `${kind}:${merchantKey}` */
+  key: string
+  skip?: boolean
+  propertyId?: string
+  unitId?: string
+  categoryId?: string
+  payee?: string
 }
 
 export interface DB {

@@ -9,7 +9,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { useSyncExternalStore } from 'react'
 import { getPropManConfig } from '@/lib/propman-config'
 import { applyFromCloud, enterCloud, getDB, leaveCloud, readCloudCache } from './store'
-import { emptyDB, type DB, type Issue, type IssueNote, type Property, type Reminder, type Tenant, type Transaction } from './types'
+import { emptyDB, type BankRule, type DB, type Issue, type IssueNote, type Property, type Reminder, type Tenant, type Transaction } from './types'
 
 // ── Client ──────────────────────────────────────────────────────
 
@@ -79,7 +79,7 @@ export function toRows(db: DB, bookId: string): Rows {
     })),
     transactions: db.transactions.map((t) => ({
       id: t.id, book_id: bookId, property_id: t.propertyId, unit_id: n(t.unitId), issue_id: issueOfTx.get(t.id) ?? null, date: t.date,
-      kind: t.kind, category_id: t.categoryId, amount: t.amount, payee: t.payee, memo: t.memo, account: t.account, created_at: iso(t.createdAt),
+      kind: t.kind, category_id: t.categoryId, amount: t.amount, payee: t.payee, memo: t.memo, account: t.account, bank_text: t.bankText ?? '', created_at: iso(t.createdAt),
     })),
     issue_notes: db.issues.flatMap((i) => i.notes.map((x) => ({
       id: x.id ?? i.id + ':' + x.at, issue_id: i.id, book_id: bookId, author: x.author ?? 'landlord',
@@ -92,7 +92,7 @@ export function toRows(db: DB, bookId: string): Rows {
   }
 }
 
-interface BookRow { id: string; business_name: string; accounts: string[]; grace_days: number }
+interface BookRow { id: string; business_name: string; accounts: string[]; grace_days: number; bank_rules?: BankRule[] | null }
 
 export function fromRows(rows: Rows, book: BookRow, prev: DB): DB {
   const units = new Map<string, Row[]>()
@@ -124,7 +124,7 @@ export function fromRows(rows: Rows, book: BookRow, prev: DB): DB {
   }))
   const transactions: Transaction[] = rows.transactions.map((t) => ({
     id: t.id, date: d(t.date) ?? '', propertyId: t.property_id as string, unitId: (t.unit_id as string | null) ?? undefined, kind: t.kind as Transaction['kind'],
-    categoryId: t.category_id as string, amount: Number(t.amount), payee: t.payee as string, memo: t.memo as string, account: t.account as string,
+    categoryId: t.category_id as string, amount: Number(t.amount), payee: t.payee as string, memo: t.memo as string, account: t.account as string, bankText: (t.bank_text as string | null) || undefined,
     createdAt: ms(t.created_at), updatedAt: ms(t.updated_at),
   }))
   const reminders: Reminder[] = rows.reminders.map((r) => ({
@@ -134,7 +134,7 @@ export function fromRows(rows: Rows, book: BookRow, prev: DB): DB {
   }))
   return {
     version: 2, properties, tenants, transactions, issues, reminders,
-    settings: { ...prev.settings, businessName: book.business_name, accounts: book.accounts, graceDays: book.grace_days },
+    settings: { ...prev.settings, businessName: book.business_name, accounts: book.accounts, graceDays: book.grace_days, bankRules: book.bank_rules ?? [] },
   }
 }
 
@@ -179,7 +179,7 @@ function diff(prev: Rows, next: Rows) {
 }
 
 function bookRow(db: DB) {
-  return JSON.stringify({ business_name: db.settings.businessName, accounts: db.settings.accounts, grace_days: db.settings.graceDays ?? 5 })
+  return JSON.stringify({ business_name: db.settings.businessName, accounts: db.settings.accounts, grace_days: db.settings.graceDays ?? 5, bank_rules: db.settings.bankRules ?? [] })
 }
 
 async function apply(sb: SupabaseClient, ops: ReturnType<typeof diff>, book: string | null) {
@@ -246,7 +246,7 @@ export async function refresh(): Promise<void> {
   const sb = getSupabase()
   if (!sb || !bookId || pending || status.state === 'error') return
   try {
-    const { data: book } = await sb.from('books').select('id, business_name, accounts, grace_days').eq('id', bookId).single()
+    const { data: book } = await sb.from('books').select('id, business_name, accounts, grace_days, bank_rules').eq('id', bookId).single()
     const rows = await fetchRows(sb, bookId)
     if (pending || !book) return
     const next = fromRows(rows, book as BookRow, getDB())
@@ -274,7 +274,7 @@ export async function startCloud(): Promise<void> {
   const base = { email: user.email ?? undefined, userId: user.id }
   setStatus({ ...base, state: 'checking' })
 
-  const { data: book, error } = await sb.from('books').select('id, business_name, accounts, grace_days').eq('owner_id', user.id).maybeSingle()
+  const { data: book, error } = await sb.from('books').select('id, business_name, accounts, grace_days, bank_rules').eq('owner_id', user.id).maybeSingle()
   if (error) { setStatus({ ...base, state: 'error', error: error.message }); return }
   if (!book) {
     // Signed in but no books: a tenant, or a landlord who hasn't set up yet.
@@ -307,8 +307,8 @@ export async function createBooks(seed: DB | null): Promise<void> {
   if (!sb || !status.userId) return
   const s = seed?.settings
   const { data, error } = await sb.from('books')
-    .insert({ owner_id: status.userId, business_name: s?.businessName ?? 'My Rentals', accounts: s?.accounts ?? ['Checking', 'Credit card', 'Cash'], grace_days: s?.graceDays ?? 5 })
-    .select('id, business_name, accounts, grace_days').single()
+    .insert({ owner_id: status.userId, business_name: s?.businessName ?? 'My Rentals', accounts: s?.accounts ?? ['Checking', 'Credit card', 'Cash'], grace_days: s?.graceDays ?? 5, bank_rules: s?.bankRules ?? [] })
+    .select('id, business_name, accounts, grace_days, bank_rules').single()
   if (error) { setStatus({ ...status, state: 'error', error: error.message }); return }
   bookId = (data as BookRow).id
   const start = seed ?? emptyDB()

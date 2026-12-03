@@ -1,7 +1,8 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { Download, Plus, Search } from 'lucide-react'
+import Link from 'next/link'
+import { Download, Landmark, Plus, Search } from 'lucide-react'
 import { EmptyState } from '../../_components/EmptyState'
 import { RangePicker, useRange } from '../../_components/RangePicker'
 import { TxList } from '../../_components/TxList'
@@ -50,6 +51,7 @@ export default function TransactionsPage() {
           <div className="db-sub db-num">{txs.length} shown &middot; <span className="db-income">{fmtMoney(t.income, { cents: false })}</span> in &middot; <span className="db-expense">{fmtMoney(t.expense, { cents: false })}</span> out &middot; NOI <span className="db-brandc">{fmtMoney(t.noi, { cents: false })}</span></div>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
+          <Link className="db-btn" href="/propman/import"><Landmark /> Import</Link>
           <button type="button" className="db-btn" onClick={exportCSV} disabled={txs.length === 0}><Download /> CSV</button>
           <button type="button" className="db-btn db-btn-primary" onClick={() => openTx()}><Plus /> New</button>
         </div>

@@ -331,7 +331,7 @@
   .db-ag-title, .db-ag-detail { white-space: normal; }
 }
 .db-allclear { text-align: center; padding: 28px 16px; color: var(--db-muted); }
-.db-allclear svg { color: var(--db-income); width: 28px; height: 28px; margin-bottom: 6px; }
+.db-allclear svg { color: var(--db-income); width: 28px; height: 28px; margin: 0 auto 6px; display: block; }
 
 /* ── Simple lists (tenants, issues, reminders) ─────────────────── */
 .db-list { display: grid; gap: 0; background: var(--db-card); border: 1px solid var(--db-line); border-radius: var(--db-radius); overflow: hidden; }
@@ -353,3 +353,28 @@
 .db-timeline { display: grid; gap: 10px; }
 .db-note { border-left: 2px solid var(--db-line2); padding: 2px 0 2px 12px; font-size: 14px; }
 .db-note small { display: block; color: var(--db-faint); font-size: 12px; }
+
+/* ── Bank import ───────────────────────────────────────────────── */
+.db-drop { position: relative; display: grid; justify-items: center; gap: 4px; padding: 30px 16px; border: 1.5px dashed var(--db-line2); border-radius: var(--db-radius); background: var(--db-bg2); cursor: pointer; text-align: center; }
+.db-drop:hover, .db-drop:focus-within { border-color: var(--db-brand); }
+.db-drop svg { width: 30px; height: 30px; color: var(--db-brand); margin-bottom: 4px; }
+.db-drop span { color: var(--db-muted); font-size: 13px; }
+.db-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.db-steps { margin: 0; padding-left: 20px; display: grid; gap: 4px; color: var(--db-muted); font-size: 14px; }
+.db-steps b { color: var(--db-text); }
+.db-imp { padding: 12px 16px; border-top: 1px solid var(--db-line); display: grid; gap: 8px; }
+.db-imp:first-child { border-top: 0; }
+.db-imp.is-skipped { opacity: .62; }
+.db-imp-top { display: flex; gap: 12px; align-items: flex-start; }
+.db-imp-payee { width: 100%; background: none; border: 0; border-bottom: 1px dashed transparent; color: var(--db-text); font: inherit; font-weight: 650; padding: 0; outline: none; }
+.db-imp-payee:hover:not(:disabled), .db-imp-payee:focus { border-bottom-color: var(--db-line2); }
+.db-imp-raw { color: var(--db-faint); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-imp-amt { font-weight: 700; flex: none; }
+.db-imp-fields { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.db-imp-fields .db-select { height: 38px; }
+.db-imp-skip { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.db-import-bar {
+  position: sticky; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 20; display: flex; gap: 12px; align-items: center;
+  background: var(--db-card2); border: 1px solid var(--db-line2); border-radius: 14px; padding: 10px 12px 10px 16px; box-shadow: 0 16px 40px -16px rgba(0,0,0,.9);
+}
+@media (min-width: 1024px) { .db-import-bar { bottom: 16px; } }

@@ -54,9 +54,22 @@ Still to do in Phase 2:
 - Realtime instead of 60-second refresh.
 - Tenant-side photo upload on requests.
 
+### Bank import (built 2026-12-02, first piece of Phase 3)
+- **Books → Bank import** (`/propman/import`, also an Import button on Transactions). Choose the account, drop in
+  the bank's CSV. Read on the device; only the transactions added are saved.
+- Reads Chase, Capital One, Amex, Wells Fargo (no header row), Bank of America (summary rows on top) and similar:
+  one signed Amount column or Debit/Credit columns; card files where positive = a charge are detected. A Columns
+  panel fixes anything it guessed wrong.
+- Each line is matched, in order: already in the books (same amount within 3 days) → skipped; your saved rule;
+  a current tenant's name → Rent for their unit; a past transaction from the same merchant; a unique rent amount.
+- Picking a property/category on one line fills every other line from the same merchant. "Not a rental — skip".
+- Choices are remembered as bank rules (`settings.bankRules`, `books.bank_rules` in the cloud) and the bank's
+  original text is kept on the transaction (`bankText` / `bank_text`). Undo right after import.
+- Logic in `_lib/bank.ts`; `_docs/bank-test.mts` checks it (21 checks).
+
 ### Phase 3: money in and out
-- **Banking (sort of)**: CSV import from the bank first (match rows → properties/categories with payee rules),
-  Plaid later if worth the cost.
+- **Banking**: bank CSV import is done (above). Next: split a mortgage payment into interest + principal,
+  match a bank line to an existing manual entry instead of skipping it, Plaid later if worth the cost.
 - Rent payments through the tenant portal (Stripe ACH), auto-recorded as rent income.
 - Late fees auto-calculated from lease terms.
 - Deposits ledger: held / returned / applied, per tenant.
