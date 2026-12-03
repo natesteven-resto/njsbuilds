@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from 'react'
 import { addMonths } from './dates'
-import { emptyDB, REPEATS, type BankRule, type DB, type Loan, type Issue, type Property, type Reminder, type Settings, type Tenant, type Transaction } from './types'
+import { emptyDB, REPEATS, type BankRule, type DB, type Loan, type Issue, type Property, type Reminder, type Settings, type Tenant, type Transaction, type Vendor } from './types'
 import { buildSample } from './sample'
 
 export const STORAGE_KEY = 'njs:propman:v1'
@@ -58,6 +58,7 @@ function normalize(raw: unknown): DB | null {
     version: 2,
     properties,
     loans: Array.isArray(r.loans) ? r.loans : [],
+    vendors: Array.isArray(r.vendors) ? r.vendors : [],
     tenants,
     transactions: r.transactions,
     issues: (Array.isArray(r.issues) ? r.issues : []).map((i) => ({
@@ -376,6 +377,27 @@ export function deleteLoan(id: string) {
 }
 
 /** Add several transactions at once (a split payment). */
+export function addVendor(v: Omit<Vendor, 'id' | 'createdAt'>): Vendor {
+  const vendor: Vendor = { ...v, id: uid(), createdAt: Date.now() }
+  set({ ...db, vendors: [...db.vendors, vendor] })
+  return vendor
+}
+
+export function updateVendor(id: string, patch: Partial<Vendor>) {
+  set({ ...db, vendors: db.vendors.map((v) => (v.id === id ? { ...v, ...patch, id } : v)) })
+}
+
+/** Deleting a vendor leaves their payments and jobs alone (they're matched by name). */
+export function deleteVendor(id: string): Vendor | undefined {
+  const v = db.vendors.find((x) => x.id === id)
+  set({ ...db, vendors: db.vendors.filter((x) => x.id !== id) })
+  return v
+}
+
+export function restoreVendor(v: Vendor) {
+  set({ ...db, vendors: [...db.vendors, v] })
+}
+
 export function addTransactions(rows: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>[]): Transaction[] {
   const now = Date.now()
   const txs = rows.map((t, i): Transaction => ({ ...t, id: uid(), createdAt: now + i, updatedAt: now + i }))

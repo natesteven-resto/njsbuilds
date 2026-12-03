@@ -80,6 +80,22 @@ create table public.loans (
   foreign key (property_id, book_id) references public.properties(id, book_id) on delete cascade
 );
 
+-- People you pay for work. Payments match a vendor by payee name (or one of their other names).
+create table public.vendors (
+  id text primary key,
+  book_id text not null references public.books(id) on delete cascade,
+  name text not null check (length(name) between 1 and 200),
+  trade text not null default 'other',
+  phone text not null default '',
+  email text not null default '',
+  notes text not null default '' check (length(notes) <= 5000),
+  aka text[] not null default '{}',     -- other names they show up as (bank text, old names)
+  w9 boolean not null default false,    -- W-9 on file
+  no_1099 boolean not null default false, -- a corporation or store: no 1099 needed
+  created_at timestamptz not null default now(),
+  unique (id, book_id)
+);
+
 create table public.tenants (
   id text primary key,
   book_id text not null references public.books(id) on delete cascade,
@@ -244,6 +260,7 @@ alter table public.books enable row level security;
 alter table public.properties enable row level security;
 alter table public.units enable row level security;
 alter table public.loans enable row level security;
+alter table public.vendors enable row level security;
 alter table public.tenants enable row level security;
 alter table public.issues enable row level security;
 alter table public.issue_notes enable row level security;
@@ -259,6 +276,8 @@ create policy "landlord properties" on public.properties for all to authenticate
 create policy "landlord units" on public.units for all to authenticated
   using (public.is_my_book(book_id)) with check (public.is_my_book(book_id));
 create policy "landlord loans" on public.loans for all to authenticated
+  using (public.is_my_book(book_id)) with check (public.is_my_book(book_id));
+create policy "landlord vendors" on public.vendors for all to authenticated
   using (public.is_my_book(book_id)) with check (public.is_my_book(book_id));
 create policy "landlord tenants" on public.tenants for all to authenticated
   using (public.is_my_book(book_id)) with check (public.is_my_book(book_id));
@@ -276,12 +295,12 @@ create policy "landlord attachments" on public.attachments for all to authentica
 -- Tenants get no table policies at all: everything they see or do goes through portal_* functions below.
 
 grant select, insert, update, delete on
-  public.books, public.properties, public.units, public.loans, public.tenants, public.issues,
+  public.books, public.properties, public.units, public.loans, public.vendors, public.tenants, public.issues,
   public.issue_notes, public.transactions, public.reminders, public.attachments
   to authenticated;
 -- Nothing for anon.
 revoke all on
-  public.books, public.properties, public.units, public.loans, public.tenants, public.issues,
+  public.books, public.properties, public.units, public.loans, public.vendors, public.tenants, public.issues,
   public.issue_notes, public.transactions, public.reminders, public.attachments
   from anon;
 

@@ -106,7 +106,8 @@ export function buildSample(): DB {
       const p = [maple, oak, river][Math.floor(rand() * 3)]
       const jobs: [string, number, string][] = [['Ace Plumbing', 18500, 'Kitchen faucet leak'], ['Home Depot', 4320, 'Door hardware + paint'], ['Reliable HVAC', 24000, 'Furnace service call'], ['Lowe\u2019s', 7680, 'Garbage disposal'], ['Mike\u2019s Appliance', 12900, 'Dryer repair']]
       const j = jobs[Math.floor(rand() * jobs.length)]
-      add({ date: day(m, 5 + Math.floor(rand() * 20)), propertyId: p.id, kind: 'expense', categoryId: 'repairs', amount: j[1] + Math.floor(rand() * 3000), payee: j[0], memo: j[2], account: 'Credit card' })
+      // Contractors get a check; stores go on the card.
+      add({ date: day(m, 5 + Math.floor(rand() * 20)), propertyId: p.id, kind: 'expense', categoryId: 'repairs', amount: j[1] + Math.floor(rand() * 3000), payee: j[0], memo: j[2], account: /Depot|Lowe/.test(j[0]) ? 'Credit card' : 'Checking' })
     }
     // Software
     add({ date: day(m, 3), propertyId: river.id, kind: 'expense', categoryId: 'software_fees', amount: 1500, payee: 'PropMan', memo: 'Bookkeeping', account: 'Credit card' })
@@ -122,6 +123,7 @@ export function buildSample(): DB {
     add({ date: thisYear('05-10'), propertyId: p.id, kind: 'expense', categoryId: 'taxes', amount: Math.round(amt / 2), payee: 'Sedgwick County Treasurer', memo: 'Property tax (1st half)', account: 'Checking' })
     if (current >= thisYear('11')) add({ date: thisYear('11-05'), propertyId: p.id, kind: 'expense', categoryId: 'taxes', amount: Math.round(amt / 2), payee: 'Sedgwick County Treasurer', memo: 'Property tax (2nd half)', account: 'Checking' })
   }
+  add({ date: thisYear('03-18'), propertyId: oak.id, kind: 'expense', categoryId: 'repairs', amount: 215000, payee: 'Ace Plumbing', memo: 'Water heater replacement', account: 'Checking' })
   add({ date: thisYear('02-20'), propertyId: oak.id, kind: 'expense', categoryId: 'legal_professional', amount: 65000, payee: 'Bright & Co CPA', memo: 'Tax prep', account: 'Checking' })
   add({ date: thisYear('06-24'), propertyId: maple.id, kind: 'expense', categoryId: 'capital_improvement', amount: 842000, payee: 'Summit Roofing', memo: 'New roof \u2014 depreciate 27.5 yr', account: 'Checking' })
   add({ date: thisYear('08-14'), propertyId: river.id, kind: 'expense', categoryId: 'advertising', amount: 4900, payee: 'Zillow Rentals', memo: 'Listing #3', account: 'Credit card' })
@@ -154,6 +156,15 @@ export function buildSample(): DB {
     loans: [
       { id: 'l_maple', propertyId: maple.id, lender: 'Emprise Bank', payment: 90000, rate: 4.5, balance: 16330667, balanceAsOf: addDays(months[0] + '-01', -1), dueDay: 1, createdAt: now },
       { id: 'l_river', propertyId: river.id, lender: 'Fidelity Bank', payment: 180000, rate: 6.25, balance: 25248000, balanceAsOf: addDays(months[0] + '-01', -1), dueDay: 1, createdAt: now },
+    ],
+    vendors: [
+      { id: 'v_ace', name: 'Ace Plumbing', trade: 'plumber', phone: '(316) 555-0142', email: 'office@aceplumbing.example', notes: 'Ask for Dale. Has the key code for Oak Ave.', aka: ['ACE PLUMBING LLC'], createdAt: now },
+      { id: 'v_hvac', name: 'Reliable HVAC', trade: 'hvac', phone: '(316) 555-0177', email: '', notes: 'Furnace tune-ups every October.', w9: true, createdAt: now },
+      { id: 'v_mike', name: 'Mike\u2019s Appliance', trade: 'appliance', phone: '(316) 555-0190', email: '', notes: '', createdAt: now },
+      { id: 'v_lawn', name: 'GreenEdge Lawn', trade: 'lawn', phone: '(316) 555-0123', email: 'greenedge@example.com', notes: 'Mows Riverside and Maple every other week Apr\u2013Oct.', w9: true, createdAt: now },
+      { id: 'v_clean', name: 'Spotless Turnovers', trade: 'cleaning', phone: '(316) 555-0165', email: '', notes: '', createdAt: now },
+      { id: 'v_roof', name: 'Summit Roofing', trade: 'roofing', phone: '(316) 555-0111', email: 'bids@summitroofing.example', notes: '10-year workmanship warranty on the Maple roof.', w9: true, createdAt: now },
+      { id: 'v_cpa', name: 'Bright & Co CPA', trade: 'accountant', phone: '(316) 555-0108', email: 'tax@brightco.example', notes: '', no1099: true, createdAt: now },
     ],
     tenants,
     transactions: txs.sort((a, b) => (a.date < b.date ? -1 : 1)),

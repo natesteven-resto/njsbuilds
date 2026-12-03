@@ -128,3 +128,10 @@ Still to do in Phase 2:
 - Backup export/import includes the files (base64), so moving devices keeps them.
 - Later: upload to Supabase Storage when signed in so files follow you across devices; tenant-portal photo uploads.
 
+
+## Vendors (done)
+- Vendor list (name, trade, phone, email, notes, other names, W-9 on file, "no 1099").
+- Payments and jobs match a vendor by payee / "handled by" name, so existing and imported data counts; renaming keeps the old name as an alias.
+- 1099-NEC tracking per tax year: $2,000 threshold from 2026 ($600 before), card payments excluded; January focuses on last year.
+- "From your books" suggests payees you've paid for work who aren't vendors yet.
+- Later: 1099 reminder on Today in January; vendor portal / invoices.

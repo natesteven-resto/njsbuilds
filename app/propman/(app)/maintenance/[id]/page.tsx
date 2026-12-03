@@ -10,6 +10,7 @@ import { useUI } from '../../../_components/ui'
 import { unitName } from '../../../_lib/agenda'
 import { fmtDate, today } from '../../../_lib/dates'
 import { fmtMoney } from '../../../_lib/money'
+import { vendorFor } from '../../../_lib/vendors'
 import { addIssueNote, updateIssue, useDB, useHydrated } from '../../../_lib/store'
 import { ISSUE_KINDS, ISSUE_STATUSES, type IssueStatus } from '../../../_lib/types'
 
@@ -38,6 +39,7 @@ export default function IssueDetailPage() {
   const u = p?.units.find((x) => x.id === issue.unitId)
   const tenant = db.tenants.find((t) => t.id === issue.tenantId)
   const cost = txs.reduce((a, t) => a + t.amount, 0)
+  const vendor = vendorFor(db, issue.vendor)
 
   const setStatus = (status: IssueStatus) => {
     updateIssue(issue.id, { status, resolvedOn: status === 'done' ? today() : undefined })
@@ -88,7 +90,9 @@ export default function IssueDetailPage() {
           <dt>Reported</dt><dd>{fmtDate(issue.reportedOn, { year: true })}</dd>
           {issue.scheduledFor && <><dt>Scheduled</dt><dd>{fmtDate(issue.scheduledFor, { year: true })}</dd></>}
           {issue.resolvedOn && <><dt>Resolved</dt><dd>{fmtDate(issue.resolvedOn, { year: true })}</dd></>}
-          <dt>Handled by</dt><dd>{issue.vendor || <span className="db-faint">Not assigned</span>}</dd>
+          <dt>Handled by</dt><dd>{vendor
+            ? <><Link href={'/propman/vendors/' + vendor.id} style={{ color: 'inherit', fontWeight: 600 }}>{vendor.name}</Link>{vendor.phone ? <> &middot; <a href={'tel:' + vendor.phone.replace(/[^\d+]/g, '')} style={{ color: 'inherit' }}>{vendor.phone}</a></> : null}</>
+            : issue.vendor || <span className="db-faint">Not assigned</span>}</dd>
           <dt>Details</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{issue.details || <span className="db-faint">None</span>}</dd>
         </dl>
       </div>

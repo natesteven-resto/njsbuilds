@@ -9,7 +9,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { useSyncExternalStore } from 'react'
 import { getPropManConfig } from '@/lib/propman-config'
 import { applyFromCloud, enterCloud, getDB, leaveCloud, readCloudCache } from './store'
-import { emptyDB, type BankRule, type DB, type LateFee, type Issue, type IssueNote, type Loan, type Property, type Reminder, type Tenant, type Transaction } from './types'
+import { emptyDB, type BankRule, type DB, type LateFee, type Issue, type IssueNote, type Loan, type Property, type Reminder, type Tenant, type Transaction, type Vendor } from './types'
 
 // ── Client ──────────────────────────────────────────────────────
 
@@ -49,7 +49,7 @@ export function useCloudStatus(): CloudStatus {
 // ── Rows ────────────────────────────────────────────────────────
 
 type Row = Record<string, unknown> & { id: string }
-const TABLES = ['properties', 'units', 'loans', 'tenants', 'issues', 'transactions', 'issue_notes', 'reminders'] as const
+const TABLES = ['properties', 'units', 'loans', 'vendors', 'tenants', 'issues', 'transactions', 'issue_notes', 'reminders'] as const
 type Table = (typeof TABLES)[number]
 type Rows = Record<Table, Row[]>
 
@@ -71,6 +71,10 @@ export function toRows(db: DB, bookId: string): Rows {
       id: l.id, book_id: bookId, property_id: l.propertyId, lender: l.lender, payment: l.payment, rate: l.rate, balance: l.balance,
       balance_as_of: l.balanceAsOf, escrow_taxes: l.escrowTaxes ?? 0, escrow_insurance: l.escrowInsurance ?? 0, due_day: n(l.dueDay),
       closed: !!l.closed, created_at: iso(l.createdAt),
+    })),
+    vendors: db.vendors.map((v) => ({
+      id: v.id, book_id: bookId, name: v.name, trade: v.trade, phone: v.phone, email: v.email, notes: v.notes,
+      aka: v.aka ?? [], w9: !!v.w9, no_1099: !!v.no1099, created_at: iso(v.createdAt),
     })),
     tenants: db.tenants.map((t) => ({
       id: t.id, book_id: bookId, property_id: t.propertyId, unit_id: t.unitId, name: t.name, email: t.email, phone: t.phone,
@@ -127,6 +131,10 @@ export function fromRows(rows: Rows, book: BookRow, prev: DB): DB {
     escrowInsurance: Number(l.escrow_insurance) || undefined, dueDay: (l.due_day as number | null) ?? undefined,
     closed: l.closed ? true : undefined, createdAt: ms(l.created_at),
   }))
+  const vendors: Vendor[] = rows.vendors.map((v) => ({
+    id: v.id, name: v.name as string, trade: v.trade as Vendor['trade'], phone: v.phone as string, email: v.email as string, notes: v.notes as string,
+    aka: list(v.aka), w9: v.w9 ? true : undefined, no1099: v.no_1099 ? true : undefined, createdAt: ms(v.created_at),
+  }))
   const tenants: Tenant[] = rows.tenants.map((t) => ({
     id: t.id, propertyId: t.property_id as string, unitId: t.unit_id as string, name: t.name as string, email: t.email as string, phone: t.phone as string,
     leaseStart: d(t.lease_start), leaseEnd: d(t.lease_end), dueDay: t.due_day as number, deposit: t.deposit == null ? undefined : Number(t.deposit),
@@ -153,7 +161,7 @@ export function fromRows(rows: Rows, book: BookRow, prev: DB): DB {
     createdAt: ms(r.created_at),
   }))
   return {
-    version: 2, properties, loans, tenants, transactions, issues, reminders,
+    version: 2, properties, loans, vendors, tenants, transactions, issues, reminders,
     settings: { ...prev.settings, businessName: book.business_name, accounts: book.accounts, graceDays: book.grace_days, bankRules: book.bank_rules ?? [],
       lateFee: { mode: book.late_fee_mode ?? 'none', value: Number(book.late_fee_value ?? 0) }, depositReturnDays: book.deposit_return_days ?? 30 },
   }

@@ -196,10 +196,47 @@ export interface Loan {
   createdAt: number
 }
 
+export type VendorTrade = 'plumber' | 'electrician' | 'hvac' | 'handyman' | 'appliance' | 'cleaning' | 'lawn' | 'roofing' | 'pest' | 'painter' | 'locksmith' | 'accountant' | 'lawyer' | 'other'
+
+/** Someone you pay for work: plumber, lawn service, CPA. Payments are matched to them by payee name. */
+export interface Vendor {
+  id: string
+  name: string
+  trade: VendorTrade
+  phone: string
+  email: string
+  notes: string
+  /** Other names they show up as (bank descriptions, old names). */
+  aka?: string[]
+  /** You have their W-9 (name, address and tax ID) for the 1099. */
+  w9?: boolean
+  /** Doesn't get a 1099: a corporation or a store. */
+  no1099?: boolean
+  createdAt: number
+}
+
+export const VENDOR_TRADES: { id: VendorTrade; label: string }[] = [
+  { id: 'plumber', label: 'Plumber' },
+  { id: 'electrician', label: 'Electrician' },
+  { id: 'hvac', label: 'Heating & AC' },
+  { id: 'handyman', label: 'Handyman' },
+  { id: 'appliance', label: 'Appliance repair' },
+  { id: 'cleaning', label: 'Cleaning' },
+  { id: 'lawn', label: 'Lawn & snow' },
+  { id: 'roofing', label: 'Roofing' },
+  { id: 'pest', label: 'Pest control' },
+  { id: 'painter', label: 'Painter' },
+  { id: 'locksmith', label: 'Locksmith' },
+  { id: 'accountant', label: 'Accountant' },
+  { id: 'lawyer', label: 'Lawyer' },
+  { id: 'other', label: 'Other' },
+]
+
 export interface DB {
   version: 2
   properties: Property[]
   loans: Loan[]
+  vendors: Vendor[]
   tenants: Tenant[]
   transactions: Transaction[]
   issues: Issue[]
@@ -225,6 +262,7 @@ export function emptyDB(): DB {
     version: 2,
     properties: [],
     loans: [],
+    vendors: [],
     tenants: [],
     transactions: [],
     issues: [],

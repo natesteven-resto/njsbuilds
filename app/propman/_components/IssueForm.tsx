@@ -31,12 +31,13 @@ export function IssueForm({ edit, prefill, onClose, onSaved }: { edit?: Issue; p
   const patch = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }))
   const property = properties.find((p) => p.id === d.propertyId)
 
+  // Your vendors first, then anyone else you've used for repairs.
   const vendors = useMemo(() => {
-    const set = new Set<string>()
+    const set = new Set<string>(db.vendors.map((v) => v.name).sort())
     for (const i of db.issues) if (i.vendor.trim()) set.add(i.vendor.trim())
     for (const t of db.transactions) if (t.kind === 'expense' && (t.categoryId === 'repairs' || t.categoryId === 'cleaning_maintenance')) set.add(t.payee.trim())
-    return [...set].filter(Boolean).sort()
-  }, [db.issues, db.transactions])
+    return [...set].filter(Boolean)
+  }, [db.vendors, db.issues, db.transactions])
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
