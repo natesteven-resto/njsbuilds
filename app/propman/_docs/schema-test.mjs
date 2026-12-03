@@ -78,6 +78,7 @@ await as(A, 'a@landlord.test', async () => {
       ('x3', 'bookA', 'pA', null, current_date, 'expense', 'repairs', 20000, 'Plumber');
     insert into loans (id, book_id, property_id, lender, payment, rate, balance, balance_as_of) values ('lA', 'bookA', 'pA', 'Emprise Bank', 90000, 4.5, 16000000, current_date);
     insert into vendors (id, book_id, name, trade, phone) values ('vA', 'bookA', 'Ace Plumbing', 'plumber', '316-555-0100');
+    insert into letters (id, book_id, tenant_id, kind, subject, body, via) values ('lt1', 'bookA', 't1', 'late', 'Rent reminder', 'Hi Tenant', 'email');
     insert into issues (id, book_id, property_id, unit_id, tenant_id, title) values
       ('i1', 'bookA', 'pA', 'uA1', 't1', 'Leaky faucet'), ('i2', 'bookA', 'pA', 'uA2', 't2', 'Noise');
     insert into issue_notes (issue_id, book_id, internal, text) values
@@ -89,7 +90,7 @@ await as(A, 'a@landlord.test', async () => {
 console.log('landlord isolation')
 await as(B, 'b@landlord.test', async () => {
   await db.exec(`insert into books (id, owner_id) values ('bookB', auth.uid())`)
-  for (const t of ['properties', 'units', 'loans', 'vendors', 'tenants', 'transactions', 'issues', 'issue_notes']) {
+  for (const t of ['properties', 'units', 'loans', 'vendors', 'tenants', 'transactions', 'issues', 'issue_notes', 'letters']) {
     check('B sees none of A’s ' + t, (await rows('select * from ' + t)).length === 0)
   }
   check('B cannot create a books row for A', !!(await fails(`insert into books (id, owner_id) values ('evil', $1)`, [A])))
@@ -101,6 +102,7 @@ await as(B, 'b@landlord.test', async () => {
   check('B cannot put a loan on A’s property', !!(await fails(`insert into loans (id, book_id, property_id, payment, rate, balance_as_of) values ('lEvil', 'bookB', 'pA', 1, 1, current_date)`)))
   check('B cannot link a payment to A’s loan', !!(await fails(`insert into transactions (id, book_id, property_id, loan_id, date, kind, category_id, amount) values ('xL', 'bookB', 'pB', 'lA', current_date, 'expense', 'mortgage_interest', 1)`)))
   check('B cannot link a transaction to A’s issue', !!(await fails(`insert into transactions (id, book_id, property_id, issue_id, date, kind, category_id, amount) values ('xEvil', 'bookB', 'pB', 'i1', current_date, 'expense', 'repairs', 1)`)))
+  check('B cannot file a letter on A’s tenant', !!(await fails(`insert into letters (id, book_id, tenant_id, kind) values ('ltEvil', 'bookB', 't1', 'note')`)))
   check('B cannot rename A’s vendor', (await db.query(`update vendors set name = 'x' where id = 'vA'`)).affectedRows === 0)
   check('B cannot update A’s transactions', (await db.query(`update transactions set amount = 1 where id = 'x1'`)).affectedRows === 0)
   check('B cannot delete A’s tenants', (await db.query(`delete from tenants where id = 't1'`)).affectedRows === 0)
@@ -114,6 +116,7 @@ await as(null, null, async () => {
   check('anon cannot read books', !!(await fails('select * from books')))
   check('anon cannot read tenants', !!(await fails('select * from tenants')))
   check('anon cannot read loans', !!(await fails('select * from loans')))
+  check('anon cannot read letters', !!(await fails('select * from letters')))
   check('anon cannot read vendors', !!(await fails('select * from vendors')))
   check('anon cannot call portal_home', !!(await fails('select * from portal_home()')))
 })
@@ -121,6 +124,7 @@ await as(null, null, async () => {
 console.log('tenant portal')
 await as(T, 'tenant1@test', async () => {
   check('tenant has no direct table access', !!(await fails('select * from properties')) || (await rows('select * from properties')).length === 0)
+  check('tenant sees no letters table rows', !!(await fails('select * from letters')) || (await rows('select * from letters')).length === 0)
   check('tenant sees no vendors', !!(await fails('select * from vendors')) || (await rows('select * from vendors')).length === 0)
   check('tenant sees no loans', !!(await fails('select * from loans')) || (await rows('select * from loans')).length === 0)
   check('tenant sees no transactions', !!(await fails('select * from transactions')) || (await rows('select * from transactions')).length === 0)

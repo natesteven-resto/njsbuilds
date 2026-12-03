@@ -93,6 +93,21 @@ export default function SettingsPage() {
         </div>
       </div>
 
+      <div id="letters" className="db-card db-card-pad" style={{ display: 'grid', gap: 14, scrollMarginTop: 80 }}>
+        <div>
+          <h2 className="db-h2">Letters to tenants</h2>
+          <div className="db-sub">Added to rent reminders, welcome letters and notices, so tenants know how to reach you and pay.</div>
+        </div>
+        <div className="db-field">
+          <label className="db-label" htmlFor="s-phone">Your phone</label>
+          <input id="s-phone" className="db-input" type="tel" style={{ maxWidth: 240 }} value={db.settings.contactPhone ?? ''} onChange={(e) => updateSettings({ contactPhone: e.target.value })} placeholder="(316) 555-0100" />
+        </div>
+        <div className="db-field">
+          <label className="db-label" htmlFor="s-payhow">How tenants pay rent</label>
+          <textarea id="s-payhow" className="db-input" rows={2} style={{ height: 'auto', paddingTop: 10 }} value={db.settings.payInstructions ?? ''} onChange={(e) => updateSettings({ payInstructions: e.target.value })} placeholder="Zelle to rent@yourmail.com, or a check made out to NJS Properties LLC." />
+        </div>
+      </div>
+
       <div className="db-card db-card-pad" style={{ display: 'grid', gap: 12 }}>
         <div>
           <h2 className="db-h2">Payment accounts</h2>

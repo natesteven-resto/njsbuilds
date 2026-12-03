@@ -9,7 +9,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { useSyncExternalStore } from 'react'
 import { getPropManConfig } from '@/lib/propman-config'
 import { applyFromCloud, enterCloud, getDB, leaveCloud, readCloudCache } from './store'
-import { emptyDB, type BankRule, type DB, type LateFee, type Issue, type IssueNote, type Loan, type Property, type Reminder, type Tenant, type Transaction, type Vendor } from './types'
+import { emptyDB, type BankRule, type DB, type LateFee, type Issue, type IssueNote, type Loan, type Property, type Reminder, type Tenant, type Transaction, type Vendor, type Letter } from './types'
 
 // ── Client ──────────────────────────────────────────────────────
 
@@ -49,7 +49,7 @@ export function useCloudStatus(): CloudStatus {
 // ── Rows ────────────────────────────────────────────────────────
 
 type Row = Record<string, unknown> & { id: string }
-const TABLES = ['properties', 'units', 'loans', 'vendors', 'tenants', 'issues', 'transactions', 'issue_notes', 'reminders'] as const
+const TABLES = ['properties', 'units', 'loans', 'vendors', 'tenants', 'issues', 'transactions', 'issue_notes', 'reminders', 'letters'] as const
 type Table = (typeof TABLES)[number]
 type Rows = Record<Table, Row[]>
 
@@ -94,6 +94,10 @@ export function toRows(db: DB, bookId: string): Rows {
       id: x.id ?? i.id + ':' + x.at, issue_id: i.id, book_id: bookId, author: x.author ?? 'landlord',
       internal: x.author === 'tenant' ? false : !x.shared, text: x.text, at: iso(x.at),
     }))),
+    letters: db.letters.map((l) => ({
+      id: l.id, book_id: bookId, tenant_id: l.tenantId, issue_id: n(l.issueId), kind: l.kind, subject: l.subject, body: l.body,
+      sent_on: l.sentOn, via: l.via, month: n(l.month), created_at: iso(l.createdAt),
+    })),
     reminders: db.reminders.map((r) => ({
       id: r.id, book_id: bookId, property_id: n(r.propertyId), unit_id: n(r.unitId), title: r.title, due: r.due, repeat: r.repeat,
       notes: r.notes, completed: r.completed, created_at: iso(r.createdAt),
@@ -104,11 +108,12 @@ export function toRows(db: DB, bookId: string): Rows {
 /** A text[] column as an optional list (empty → left out). */
 const list = (v: unknown): string[] | undefined => (Array.isArray(v) && v.length ? (v as string[]) : undefined)
 
-const BOOK_COLS = 'id, business_name, accounts, grace_days, bank_rules, late_fee_mode, late_fee_value, deposit_return_days'
+const BOOK_COLS = 'id, business_name, accounts, grace_days, bank_rules, late_fee_mode, late_fee_value, deposit_return_days, contact_phone, pay_instructions'
 
 interface BookRow {
   id: string; business_name: string; accounts: string[]; grace_days: number; bank_rules?: BankRule[] | null
   late_fee_mode?: LateFee['mode'] | null; late_fee_value?: number | string | null; deposit_return_days?: number | null
+  contact_phone?: string | null; pay_instructions?: string | null
 }
 
 export function fromRows(rows: Rows, book: BookRow, prev: DB): DB {
@@ -155,15 +160,20 @@ export function fromRows(rows: Rows, book: BookRow, prev: DB): DB {
     categoryId: t.category_id as string, amount: Number(t.amount), payee: t.payee as string, memo: t.memo as string, account: t.account as string, bankText: (t.bank_text as string | null) || undefined, tenantId: (t.tenant_id as string | null) ?? undefined, loanId: (t.loan_id as string | null) ?? undefined, files: list(t.files),
     createdAt: ms(t.created_at), updatedAt: ms(t.updated_at),
   }))
+  const letters: Letter[] = rows.letters.map((l) => ({
+    id: l.id, tenantId: l.tenant_id as string, issueId: (l.issue_id as string | null) ?? undefined, kind: l.kind as Letter['kind'], subject: l.subject as string,
+    body: l.body as string, sentOn: d(l.sent_on) ?? '', via: l.via as Letter['via'], month: (l.month as string | null) ?? undefined, createdAt: ms(l.created_at),
+  }))
   const reminders: Reminder[] = rows.reminders.map((r) => ({
     id: r.id, title: r.title as string, propertyId: (r.property_id as string | null) ?? undefined, unitId: (r.unit_id as string | null) ?? undefined,
     due: d(r.due) ?? '', repeat: r.repeat as Reminder['repeat'], notes: r.notes as string, completed: ((r.completed as string[]) ?? []).map((x) => x.slice(0, 10)),
     createdAt: ms(r.created_at),
   }))
   return {
-    version: 2, properties, loans, vendors, tenants, transactions, issues, reminders,
+    version: 2, properties, loans, vendors, tenants, transactions, issues, reminders, letters,
     settings: { ...prev.settings, businessName: book.business_name, accounts: book.accounts, graceDays: book.grace_days, bankRules: book.bank_rules ?? [],
-      lateFee: { mode: book.late_fee_mode ?? 'none', value: Number(book.late_fee_value ?? 0) }, depositReturnDays: book.deposit_return_days ?? 30 },
+      lateFee: { mode: book.late_fee_mode ?? 'none', value: Number(book.late_fee_value ?? 0) }, depositReturnDays: book.deposit_return_days ?? 30,
+      contactPhone: book.contact_phone || undefined, payInstructions: book.pay_instructions || undefined },
   }
 }
 
@@ -209,7 +219,8 @@ function diff(prev: Rows, next: Rows) {
 
 function bookRow(db: DB) {
   return JSON.stringify({ business_name: db.settings.businessName, accounts: db.settings.accounts, grace_days: db.settings.graceDays ?? 5, bank_rules: db.settings.bankRules ?? [],
-    late_fee_mode: db.settings.lateFee?.mode ?? 'none', late_fee_value: db.settings.lateFee?.value ?? 0, deposit_return_days: db.settings.depositReturnDays ?? 30 })
+    late_fee_mode: db.settings.lateFee?.mode ?? 'none', late_fee_value: db.settings.lateFee?.value ?? 0, deposit_return_days: db.settings.depositReturnDays ?? 30,
+    contact_phone: db.settings.contactPhone ?? '', pay_instructions: db.settings.payInstructions ?? '' })
 }
 
 async function apply(sb: SupabaseClient, ops: ReturnType<typeof diff>, book: string | null) {

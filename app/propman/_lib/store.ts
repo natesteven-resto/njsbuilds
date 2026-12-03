@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from 'react'
 import { addMonths } from './dates'
-import { emptyDB, REPEATS, type BankRule, type DB, type Loan, type Issue, type Property, type Reminder, type Settings, type Tenant, type Transaction, type Vendor } from './types'
+import { emptyDB, REPEATS, type BankRule, type DB, type Loan, type Issue, type Property, type Reminder, type Settings, type Tenant, type Transaction, type Vendor, type Letter } from './types'
 import { buildSample } from './sample'
 
 export const STORAGE_KEY = 'njs:propman:v1'
@@ -66,6 +66,7 @@ function normalize(raw: unknown): DB | null {
       notes: (i.notes ?? []).map((n, k) => (n.id ? n : { ...n, id: i.id + ':n' + k + ':' + n.at })),
     })),
     reminders: Array.isArray(r.reminders) ? r.reminders : [],
+    letters: Array.isArray(r.letters) ? r.letters : [],
     settings: { ...base.settings, ...(r.settings ?? {}) },
   }
 }
@@ -233,6 +234,7 @@ export function deleteProperty(id: string) {
     transactions: db.transactions.filter((t) => t.propertyId !== id),
     issues: db.issues.filter((i) => i.propertyId !== id),
     reminders: db.reminders.filter((r) => r.propertyId !== id),
+    letters: db.letters.filter((l) => db.tenants.some((t) => t.id === l.tenantId && t.propertyId !== id)),
   })
 }
 
@@ -254,6 +256,7 @@ export function deleteTenant(id: string) {
     tenants: db.tenants.filter((t) => t.id !== id),
     issues: db.issues.map((i) => (i.tenantId === id ? { ...i, tenantId: undefined } : i)),
     transactions: db.transactions.map((t) => (t.tenantId === id ? { ...t, tenantId: undefined } : t)),
+    letters: db.letters.filter((l) => l.tenantId !== id),
   })
 }
 
@@ -277,7 +280,7 @@ export function addIssueNote(id: string, text: string, shared = false) {
 }
 
 export function deleteIssue(id: string) {
-  set({ ...db, issues: db.issues.filter((i) => i.id !== id) })
+  set({ ...db, issues: db.issues.filter((i) => i.id !== id), letters: db.letters.map((l) => (l.issueId === id ? { ...l, issueId: undefined } : l)) })
 }
 
 // Reminders (the schedule)
@@ -377,6 +380,26 @@ export function deleteLoan(id: string) {
 }
 
 /** Add several transactions at once (a split payment). */
+export function addLetter(l: Omit<Letter, 'id' | 'createdAt'>): Letter {
+  const letter: Letter = { ...l, id: uid(), createdAt: Date.now() }
+  set({ ...db, letters: [...db.letters, letter] })
+  return letter
+}
+
+export function updateLetter(id: string, patch: Partial<Letter>) {
+  set({ ...db, letters: db.letters.map((l) => (l.id === id ? { ...l, ...patch, id } : l)) })
+}
+
+export function deleteLetter(id: string): Letter | undefined {
+  const l = db.letters.find((x) => x.id === id)
+  set({ ...db, letters: db.letters.filter((x) => x.id !== id) })
+  return l
+}
+
+export function restoreLetter(l: Letter) {
+  set({ ...db, letters: [...db.letters, l] })
+}
+
 export function addVendor(v: Omit<Vendor, 'id' | 'createdAt'>): Vendor {
   const vendor: Vendor = { ...v, id: uid(), createdAt: Date.now() }
   set({ ...db, vendors: [...db.vendors, vendor] })

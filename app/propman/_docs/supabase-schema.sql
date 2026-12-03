@@ -29,6 +29,8 @@ create table public.books (
   late_fee_mode text not null default 'none' check (late_fee_mode in ('none', 'flat', 'percent')),
   late_fee_value numeric not null default 0 check (late_fee_value >= 0),
   deposit_return_days int not null default 30 check (deposit_return_days between 0 and 90),
+  contact_phone text not null default '',     -- printed on letters to tenants
+  pay_instructions text not null default '' check (length(pay_instructions) <= 1000),
   created_at timestamptz not null default now()
 );
 
@@ -189,6 +191,23 @@ create table public.transactions (
   foreign key (loan_id, book_id) references public.loans(id, book_id) on delete set null (loan_id)
 );
 
+-- Notices and letters sent to tenants, kept exactly as sent.
+create table public.letters (
+  id text primary key,
+  book_id text not null references public.books(id) on delete cascade,
+  tenant_id text not null,
+  issue_id text,
+  kind text not null check (kind in ('late', 'renewal', 'entry', 'moveout', 'welcome', 'note')),
+  subject text not null default '' check (length(subject) <= 300),
+  body text not null default '' check (length(body) <= 20000),
+  sent_on date not null default current_date,
+  via text not null default 'copy' check (via in ('email', 'text', 'copy', 'print')),
+  month text,                          -- rent reminders: the month (YYYY-MM) it was about
+  created_at timestamptz not null default now(),
+  foreign key (tenant_id, book_id) references public.tenants(id, book_id) on delete cascade,
+  foreign key (issue_id, book_id) references public.issues(id, book_id) on delete set null (issue_id)
+);
+
 create table public.reminders (
   id text primary key,
   book_id text not null references public.books(id) on delete cascade,
@@ -266,6 +285,7 @@ alter table public.issues enable row level security;
 alter table public.issue_notes enable row level security;
 alter table public.transactions enable row level security;
 alter table public.reminders enable row level security;
+alter table public.letters enable row level security;
 alter table public.attachments enable row level security;
 
 -- Landlord: everything in their own books.
@@ -287,6 +307,8 @@ create policy "landlord issue notes" on public.issue_notes for all to authentica
   using (public.is_my_book(book_id)) with check (public.is_my_book(book_id));
 create policy "landlord transactions" on public.transactions for all to authenticated
   using (public.is_my_book(book_id)) with check (public.is_my_book(book_id));
+create policy "landlord letters" on public.letters for all to authenticated
+  using (public.is_my_book(book_id)) with check (public.is_my_book(book_id));
 create policy "landlord reminders" on public.reminders for all to authenticated
   using (public.is_my_book(book_id)) with check (public.is_my_book(book_id));
 create policy "landlord attachments" on public.attachments for all to authenticated
@@ -296,12 +318,12 @@ create policy "landlord attachments" on public.attachments for all to authentica
 
 grant select, insert, update, delete on
   public.books, public.properties, public.units, public.loans, public.vendors, public.tenants, public.issues,
-  public.issue_notes, public.transactions, public.reminders, public.attachments
+  public.issue_notes, public.transactions, public.reminders, public.letters, public.attachments
   to authenticated;
 -- Nothing for anon.
 revoke all on
   public.books, public.properties, public.units, public.loans, public.vendors, public.tenants, public.issues,
-  public.issue_notes, public.transactions, public.reminders, public.attachments
+  public.issue_notes, public.transactions, public.reminders, public.letters, public.attachments
   from anon;
 
 -- ── Tenant portal functions ───────────────────────────────────────────────

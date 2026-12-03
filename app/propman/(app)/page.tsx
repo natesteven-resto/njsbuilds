@@ -2,11 +2,12 @@
 
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
-import { BellRing, CalendarClock, Check, CheckCircle2, ChevronRight, DoorOpen, FileClock, Landmark, PiggyBank, Plus, Wallet, Wrench, type LucideIcon } from 'lucide-react'
+import { BellRing, CalendarClock, Check, CheckCircle2, ChevronRight, DoorOpen, PenLine, FileClock, Landmark, PiggyBank, Plus, Wallet, Wrench, type LucideIcon } from 'lucide-react'
 import { EmptyState } from '../_components/EmptyState'
 import { useUI } from '../_components/ui'
 import { buildAgenda, upcoming, type AgendaItem, type AgendaKind } from '../_lib/agenda'
-import { fmtDate, monthKey, monthLabel, today } from '../_lib/dates'
+import { addDays, fmtDate, monthKey, monthLabel, today } from '../_lib/dates'
+import { lastLetter } from '../_lib/letters'
 import { fmtMoney, pct } from '../_lib/money'
 import { occupancy, rentStatus } from '../_lib/reports'
 import { completeReminder, setFeeWaived, undoCompleteReminder, useDB, useHydrated } from '../_lib/store'
@@ -21,7 +22,7 @@ function greeting(): string {
 export default function TodayPage() {
   const db = useDB()
   const hydrated = useHydrated()
-  const { openTx, openTenant, openIssue, openReminder, toast } = useUI()
+  const { openTx, openTenant, openIssue, openReminder, openLetter, toast } = useUI()
   const [showAll, setShowAll] = useState(false)
   const on = today()
 
@@ -60,7 +61,19 @@ export default function TodayPage() {
         }
         return <>
           <button type="button" className="db-btn db-btn-sm" onClick={() => openTx({ prefill: { kind: 'income', categoryId: l.paid >= l.rent ? 'late_fees' : 'rent', propertyId: l.property.id, unitId: l.property.units.length > 1 ? l.unit.id : undefined, amount: l.owed, payee: l.tenant.name, tenantId: l.tenant.id } })}><Plus /> Record payment</button>
+          {(l.state === 'late' || l.state === 'partial') && (() => {
+            const sent = db.letters.find((x) => x.tenantId === l.tenant.id && x.kind === 'late' && x.month === month)
+            return <button type="button" className="db-btn db-btn-ghost db-btn-sm" onClick={() => openLetter({ tenantId: l.tenant.id, kind: 'late' })}><PenLine /> {sent ? 'Reminded ' + fmtDate(sent.sentOn) : 'Send reminder'}</button>
+          })()}
           {l.fee > 0 && <button type="button" className="db-btn db-btn-ghost db-btn-sm" onClick={waive}>Waive fee</button>}
+        </>
+      }
+      case 'lease': {
+        const tenantId = item.id.slice('lease:'.length)
+        const sent = lastLetter(db, tenantId, 'renewal', item.date ? addDays(item.date, -120) : undefined)
+        return <>
+          <button type="button" className="db-btn db-btn-sm" onClick={() => openLetter({ tenantId, kind: 'renewal' })}><PenLine /> {sent ? 'Offer sent ' + fmtDate(sent.sentOn) : 'Offer renewal'}</button>
+          {item.href && <Link href={item.href} className="db-btn db-btn-ghost db-btn-sm" aria-label="Open">Open <ChevronRight /></Link>}
         </>
       }
       case 'reminder':

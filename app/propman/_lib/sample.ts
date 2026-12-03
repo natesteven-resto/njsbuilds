@@ -170,6 +170,11 @@ export function buildSample(): DB {
     transactions: txs.sort((a, b) => (a.date < b.date ? -1 : 1)),
     issues,
     reminders,
-    settings: { businessName: 'Sample Portfolio LLC', accounts: ['Checking', 'Credit card', 'Cash'], lastPropertyId: maple.id, lastAccount: 'Checking', graceDays: 5, lateFee: { mode: 'flat', value: 5000 }, depositReturnDays: 30 },
+    letters: [{
+      id: 'lt_priya_welcome', tenantId: 't_priya', kind: 'welcome', via: 'email', sentOn: addDays(addMonths(ym + '-01', -5), -3), createdAt: now,
+      subject: 'Welcome to 2290 Riverside Blvd, #2',
+      body: 'Welcome home, Priya!\n\nHere\u2019s what you need to know about 2290 Riverside Blvd, #2:\n\n  \u2022 Rent: $895.00, due on the 1st of each month.\n  \u2022 How to pay: Zelle to rent@sampleportfolio.example, or a check to the office.\n  \u2022 Repairs: call or text me at (316) 555-0100.\n\nBest,\nSample Portfolio LLC\n(316) 555-0100',
+    }],
+    settings: { businessName: 'Sample Portfolio LLC', contactPhone: '(316) 555-0100', payInstructions: 'Zelle to rent@sampleportfolio.example, or a check to the office.', accounts: ['Checking', 'Credit card', 'Cash'], lastPropertyId: maple.id, lastAccount: 'Checking', graceDays: 5, lateFee: { mode: 'flat', value: 5000 }, depositReturnDays: 30 },
   }
 }

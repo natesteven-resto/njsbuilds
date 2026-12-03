@@ -7,8 +7,9 @@ import { ArrowLeftRight, BellRing, Building2, CalendarClock, ChartColumn, DoorOp
 import { buildAgenda } from '../_lib/agenda'
 import { startCloud, useCloudStatus } from '../_lib/cloud'
 import { loadSampleIfEmpty, useDB } from '../_lib/store'
-import type { Issue, Reminder, Tenant, Transaction } from '../_lib/types'
+import type { Issue, LetterKind, Reminder, Tenant, Transaction } from '../_lib/types'
 import { IssueForm } from './IssueForm'
+import { LetterSheet } from './LetterSheet'
 import { Modal } from './Modal'
 import { ReminderForm } from './ReminderForm'
 import { TenantForm } from './TenantForm'
@@ -46,6 +47,7 @@ type Sheet =
   | { type: 'tenant'; edit?: Tenant; prefill?: TenantPrefill }
   | { type: 'issue'; edit?: Issue; prefill?: IssuePrefill }
   | { type: 'reminder'; edit?: Reminder; prefill?: ReminderPrefill }
+  | { type: 'letter'; tenantId: string; kind?: LetterKind; issueId?: string }
   | { type: 'add' }
   | { type: 'menu' }
   | null
@@ -72,6 +74,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     openTenant: (o) => setSheet({ type: 'tenant', ...o }),
     openIssue: (o) => setSheet({ type: 'issue', ...o }),
     openReminder: (o) => setSheet({ type: 'reminder', ...o }),
+    openLetter: (o) => setSheet({ type: 'letter', ...o }),
     toast: showToast,
   }), [showToast])
 
@@ -188,6 +191,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {sheet?.type === 'tenant' && <TenantForm edit={sheet.edit} prefill={sheet.prefill} onClose={close} />}
         {sheet?.type === 'issue' && <IssueForm edit={sheet.edit} prefill={sheet.prefill} onClose={close} />}
         {sheet?.type === 'reminder' && <ReminderForm edit={sheet.edit} prefill={sheet.prefill} onClose={close} />}
+        {sheet?.type === 'letter' && <LetterSheet tenantId={sheet.tenantId} kind={sheet.kind} issueId={sheet.issueId} onClose={close} />}
         {sheet?.type === 'add' && (
           <Modal title="Add" onClose={close}>
             <div className="db-quick">

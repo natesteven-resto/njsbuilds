@@ -2,9 +2,11 @@
 
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
-import { useMemo } from 'react'
-import { ChevronLeft, Mail, MessageSquare, Pencil, Phone, Plus, Wrench } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { ChevronLeft, FileText, Mail, MessageSquare, PenLine, Pencil, Phone, Plus, Printer, Copy, Wrench } from 'lucide-react'
 import { DepositCard } from '../../../_components/DepositCard'
+import { LetterView } from '../../../_components/LetterSheet'
+import { letterLabel } from '../../../_lib/letters'
 import { TxList } from '../../../_components/TxList'
 import { useUI } from '../../../_components/ui'
 import { initials, tenantLabel } from '../../../_lib/agenda'
@@ -14,14 +16,14 @@ import { isCurrentTenant, rentLines } from '../../../_lib/reports'
 import { setFeeWaived, useDB, useHydrated } from '../../../_lib/store'
 import { depositLedger } from '../../../_lib/deposits'
 import { useCloudStatus } from '../../../_lib/cloud'
-import type { Tenant } from '../../../_lib/types'
+import type { Letter, Tenant } from '../../../_lib/types'
 import { ISSUE_STATUSES } from '../../../_lib/types'
 
 export default function TenantDetailPage() {
   const { id } = useParams<{ id: string }>()
   const db = useDB()
   const hydrated = useHydrated()
-  const { openTenant, openTx, openIssue, toast } = useUI()
+  const { openTenant, openTx, openIssue, openLetter, toast } = useUI()
   const on = today()
   const tenant = db.tenants.find((t) => t.id === id)
 
@@ -79,6 +81,7 @@ export default function TenantDetailPage() {
             {tel && <a className="db-btn" href={'tel:' + tel}><Phone /> Call</a>}
             {tel && <a className="db-btn" href={'sms:' + tel}><MessageSquare /> Text</a>}
             {tenant.email && <a className="db-btn" href={'mailto:' + tenant.email}><Mail /> Email</a>}
+            <button type="button" className="db-btn" onClick={() => openLetter({ tenantId: tenant.id })}><PenLine /> Letter</button>
             <button type="button" className="db-btn" onClick={() => openTenant({ edit: tenant })}><Pencil /> Edit</button>
           </div>
         </div>
@@ -143,6 +146,8 @@ export default function TenantDetailPage() {
         </div>
       </div>
 
+      <LettersCard tenant={tenant} />
+
       <div>
         <div className="db-card-head" style={{ marginBottom: 6 }}>
           <h2 className="db-h2">Payments</h2>
@@ -150,6 +155,44 @@ export default function TenantDetailPage() {
         </div>
         {payments.length === 0 ? <div className="db-card db-card-pad db-faint">No payments recorded yet.</div> : <TxList txs={payments} properties={db.properties} showProperty={false} />}
       </div>
+    </div>
+  )
+}
+
+const VIA_ICON = { email: Mail, text: MessageSquare, copy: Copy, print: Printer }
+
+/** Notices and letters sent to this tenant, newest first. */
+function LettersCard({ tenant }: { tenant: Tenant }) {
+  const db = useDB()
+  const { openLetter } = useUI()
+  const [open, setOpen] = useState<Letter | null>(null)
+  const letters = db.letters.filter((l) => l.tenantId === tenant.id).sort((a, b) => b.sentOn.localeCompare(a.sentOn) || b.createdAt - a.createdAt)
+  return (
+    <div className="db-card db-card-pad">
+      <div className="db-card-head">
+        <h2 className="db-h2">Letters</h2>
+        <button type="button" className="db-btn db-btn-sm" onClick={() => openLetter({ tenantId: tenant.id })}><PenLine /> Write</button>
+      </div>
+      {letters.length === 0 ? (
+        <div className="db-faint">No letters yet. Rent reminders, renewal offers, entry notices and move-out letters are written for you from what’s in your books.</div>
+      ) : (
+        <div style={{ display: 'grid', gap: 10 }}>
+          {letters.map((l) => {
+            const Icon = VIA_ICON[l.via] ?? FileText
+            return (
+              <button key={l.id} type="button" className="db-letter-row" onClick={() => setOpen(l)}>
+                <Icon size={15} style={{ color: 'var(--db-faint)', flex: 'none' }} />
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: 'block', fontWeight: 600 }}>{letterLabel(l.kind)}</span>
+                  <span className="db-faint" style={{ display: 'block', fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.subject}</span>
+                </span>
+                <span className="db-faint db-num" style={{ fontSize: 13, flex: 'none' }}>{fmtDate(l.sentOn)}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+      {open && <LetterView letter={open} tenant={tenant} onClose={() => setOpen(null)} />}
     </div>
   )
 }

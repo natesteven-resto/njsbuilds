@@ -135,3 +135,11 @@ Still to do in Phase 2:
 - 1099-NEC tracking per tax year: $2,000 threshold from 2026 ($600 before), card payments excluded; January focuses on last year.
 - "From your books" suggests payees you've paid for work who aren't vendors yet.
 - Later: 1099 reminder on Today in January; vendor portal / invoices.
+
+## Notices and letters (done)
+- Letter writer on every tenant: late rent reminder, lease renewal offer, notice of entry, move-out instructions, welcome letter, blank letter.
+- Filled in from the books (what's owed, lease dates, rent, deposit, return deadline, the repair); every line editable.
+- Email / Text / Copy / Print; sending logs the letter on the tenant (`letters` table), entry notices also show in the repair's log.
+- Shortcuts: Today "Send reminder" on late rent and "Offer renewal" on ending leases; "Entry notice" on repairs.
+- Settings: your phone and how tenants pay, added to letters.
+- Later: formal state-specific notices (pay-or-quit), e-signature for renewals.

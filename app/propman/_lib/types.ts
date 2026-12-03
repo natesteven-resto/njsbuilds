@@ -140,6 +140,26 @@ export interface Transaction {
   updatedAt: number
 }
 
+export type LetterKind = 'late' | 'renewal' | 'entry' | 'moveout' | 'welcome' | 'note'
+
+/** A notice or letter sent to a tenant, kept as sent. */
+export interface Letter {
+  id: string
+  tenantId: string
+  kind: LetterKind
+  subject: string
+  body: string
+  /** YYYY-MM-DD it was sent. */
+  sentOn: string
+  /** How it went out. */
+  via: 'email' | 'text' | 'copy' | 'print'
+  /** For rent reminders: the month (YYYY-MM) it was about. */
+  month?: string
+  /** For entry notices about a repair. */
+  issueId?: string
+  createdAt: number
+}
+
 export interface Settings {
   businessName: string
   accounts: string[]
@@ -151,6 +171,10 @@ export interface Settings {
   lateFee?: LateFee
   /** Days after move-out you have to return the deposit (set by state law; 30 is common). */
   depositReturnDays?: number
+  /** Your phone number, for letters to tenants. */
+  contactPhone?: string
+  /** How tenants pay rent ("Zelle to rent@…, or a check to…"), for letters. */
+  payInstructions?: string
   /** Remembered choices from bank imports, keyed by kind + merchant. */
   bankRules?: BankRule[]
 }
@@ -241,6 +265,7 @@ export interface DB {
   transactions: Transaction[]
   issues: Issue[]
   reminders: Reminder[]
+  letters: Letter[]
   settings: Settings
 }
 
@@ -267,6 +292,7 @@ export function emptyDB(): DB {
     transactions: [],
     issues: [],
     reminders: [],
+    letters: [],
     settings: { businessName: 'My Rentals', accounts: ['Checking', 'Credit card', 'Cash'], graceDays: 5, lateFee: { mode: 'none', value: 0 }, depositReturnDays: 30 },
   }
 }

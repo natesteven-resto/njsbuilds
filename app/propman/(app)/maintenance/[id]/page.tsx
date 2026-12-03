@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useMemo, useState } from 'react'
-import { Check, ChevronLeft, Pencil, Plus, RotateCcw, Send } from 'lucide-react'
+import { Check, ChevronLeft, DoorOpen, Pencil, Plus, RotateCcw, Send } from 'lucide-react'
 import { Attachments } from '../../../_components/Attachments'
 import { TxList } from '../../../_components/TxList'
 import { useUI } from '../../../_components/ui'
@@ -18,7 +18,7 @@ export default function IssueDetailPage() {
   const { id } = useParams<{ id: string }>()
   const db = useDB()
   const hydrated = useHydrated()
-  const { openIssue, openTx, toast } = useUI()
+  const { openIssue, openTx, openLetter, toast } = useUI()
   const [note, setNote] = useState('')
   const [share, setShare] = useState(false)
   const issue = db.issues.find((i) => i.id === id)
@@ -74,6 +74,7 @@ export default function IssueDetailPage() {
             {issue.status !== 'done'
               ? <button type="button" className="db-btn db-btn-primary" onClick={() => setStatus('done')}><Check /> Mark done</button>
               : <button type="button" className="db-btn" onClick={() => setStatus('open')}><RotateCcw /> Reopen</button>}
+            {tenant && issue.status !== 'done' && <button type="button" className="db-btn" onClick={() => openLetter({ tenantId: tenant.id, kind: 'entry', issueId: issue.id })}><DoorOpen /> Entry notice</button>}
             <button type="button" className="db-btn" onClick={() => openIssue({ edit: issue })}><Pencil /> Edit</button>
           </div>
         </div>
@@ -106,15 +107,24 @@ export default function IssueDetailPage() {
         <div className="db-card-head"><h2 className="db-h2">Log</h2></div>
         <div className="db-timeline">
           <div className="db-note"><small>{fmtDate(issue.reportedOn, { year: true })}</small>{issue.openedBy === 'tenant' ? 'Sent from the tenant portal' : 'Reported'}{tenant ? ' by ' + tenant.name : ''}.</div>
-          {issue.notes.map((n, i) => (
-            <div key={n.id ?? i} className="db-note" style={n.author === 'tenant' ? { borderLeftColor: 'var(--db-info)' } : undefined}>
-              <small>
-                {n.author === 'tenant' ? (tenant?.name ?? 'Tenant') : 'You'} &middot; {new Date(n.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
-                {n.author !== 'tenant' && issue.tenantId ? (n.shared ? ' \u00b7 shared with tenant' : ' \u00b7 private') : ''}
-              </small>
-              {n.text}
-            </div>
-          ))}
+          {[
+            ...issue.notes.map((n, i) => ({ at: n.at, key: n.id ?? String(i), node: (
+              <div key={n.id ?? i} className="db-note" style={n.author === 'tenant' ? { borderLeftColor: 'var(--db-info)' } : undefined}>
+                <small>
+                  {n.author === 'tenant' ? (tenant?.name ?? 'Tenant') : 'You'} &middot; {new Date(n.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                  {n.author !== 'tenant' && issue.tenantId ? (n.shared ? ' \u00b7 shared with tenant' : ' \u00b7 private') : ''}
+                </small>
+                {n.text}
+              </div>
+            ) })),
+            // Entry notices sent about this repair.
+            ...db.letters.filter((l) => l.issueId === issue.id).map((l) => ({ at: l.createdAt, key: l.id, node: (
+              <div key={l.id} className="db-note" style={{ borderLeftColor: 'var(--db-brand)' }}>
+                <small>You &middot; {new Date(l.createdAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</small>
+                Entry notice sent to {tenant?.name ?? 'the tenant'}: {l.subject}
+              </div>
+            ) })),
+          ].sort((x, y) => x.at - y.at).map((e) => e.node)}
         </div>
         <form onSubmit={submitNote} style={{ display: 'flex', gap: 8, marginTop: 14 }}>
           <input className="db-input" style={{ height: 40 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add an update: called plumber, tenant not home…" aria-label="Add a note" />
