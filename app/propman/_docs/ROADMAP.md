@@ -120,3 +120,11 @@ Still to do in Phase 2:
 - (Checked for the old name "Doorbooks") doorbooks.com, doorbooks.app, rentbooks.com and unitbooks.com are taken. `landlordledger.com`, `keyledger.com` and `doorledger.com` had no DNS on 2026-11-13 (likely available; confirm at a registrar).
 - PropMan domains not checked yet.
 - Own domain later; njsbuilds.com/propman stays the dev/preview home.
+
+## Receipts and photos (done)
+- Attach receipts/bills (photos or PDFs) to any transaction; photos on any maintenance issue.
+- Kept on the device in IndexedDB; photos shrunk to ~1800px JPEG first. Records hold only file ids (`files text[]` on transactions and issues).
+- Full-screen viewer: swipe through, save, remove. Paperclip on transactions that have one.
+- Backup export/import includes the files (base64), so moving devices keeps them.
+- Later: upload to Supabase Storage when signed in so files follow you across devices; tenant-portal photo uploads.
+

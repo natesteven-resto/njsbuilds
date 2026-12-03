@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowDownLeft, ArrowUpRight, Shuffle } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, Paperclip, Shuffle } from 'lucide-react'
 import { categoryById } from '../_lib/categories'
 import { fmtDate, monthKey, monthLabel } from '../_lib/dates'
 import { fmtMoney } from '../_lib/money'
@@ -37,7 +37,7 @@ export function TxList({ txs, properties, showProperty = true, groupByMonth = tr
       <button key={t.id} type="button" className="db-tx" onClick={() => openTx({ edit: t })}>
         <span className={'db-tx-icon ' + tone}><Icon /></span>
         <span className="db-tx-main">
-          <span className="db-tx-title">{t.payee || c.name}{t.payee && t.memo ? <span className="db-faint" style={{ fontWeight: 400 }}> &middot; {t.memo}</span> : !t.payee && t.memo ? <span className="db-faint" style={{ fontWeight: 400 }}> &middot; {t.memo}</span> : null}</span>
+          <span className="db-tx-title">{t.payee || c.name}{t.payee && t.memo ? <span className="db-faint" style={{ fontWeight: 400 }}> &middot; {t.memo}</span> : !t.payee && t.memo ? <span className="db-faint" style={{ fontWeight: 400 }}> &middot; {t.memo}</span> : null}{t.files?.length ? <Paperclip className="db-tx-clip" aria-label={t.files.length + ' attached'} /> : null}</span>
           <span className="db-tx-sub">
             {showProperty && p ? <><i className="db-dot" style={{ background: p.color }} />{p.name}{unit ? ' ' + unit.label : ''}<span className="db-faint">&middot;</span></> : unit ? <>{unit.label}<span className="db-faint">&middot;</span></> : null}
             {c.name}{!c.pl ? <span className="db-pill db-pill-muted" style={{ height: 18, fontSize: 10 }}>not on P&amp;L</span> : null}

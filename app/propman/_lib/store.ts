@@ -450,6 +450,14 @@ export function exportJSON(): string {
   return JSON.stringify(db, null, 2)
 }
 
+/** Every file id a record points to (receipts on transactions, photos on issues). */
+export function usedFileIds(from: DB = db): Set<string> {
+  const ids = new Set<string>()
+  for (const t of from.transactions) for (const f of t.files ?? []) ids.add(f)
+  for (const i of from.issues) for (const f of i.files ?? []) ids.add(f)
+  return ids
+}
+
 export function resetDB() {
   set(emptyDB())
 }

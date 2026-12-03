@@ -71,6 +71,8 @@ export interface Issue {
   notes: IssueNote[]
   /** 'tenant' when it came in as a portal request. */
   openedBy?: 'landlord' | 'tenant'
+  /** Photos and documents (ids of files kept on this device). */
+  files?: string[]
   createdAt: number
   updatedAt: number
 }
@@ -132,6 +134,8 @@ export interface Transaction {
   tenantId?: string
   /** Part of a mortgage payment on this loan (the payment is split into interest, principal and escrow rows). */
   loanId?: string
+  /** Receipts / bills (ids of files kept on this device). */
+  files?: string[]
   createdAt: number
   updatedAt: number
 }

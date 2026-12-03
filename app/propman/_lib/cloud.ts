@@ -80,11 +80,11 @@ export function toRows(db: DB, bookId: string): Rows {
     issues: db.issues.map((i) => ({
       id: i.id, book_id: bookId, property_id: i.propertyId, unit_id: n(i.unitId), tenant_id: n(i.tenantId), kind: i.kind, title: i.title,
       details: i.details, priority: i.priority, status: i.status, reported_on: i.reportedOn, scheduled_for: n(i.scheduledFor), vendor: i.vendor,
-      resolved_on: n(i.resolvedOn), opened_by: i.openedBy ?? 'landlord', created_at: iso(i.createdAt),
+      resolved_on: n(i.resolvedOn), opened_by: i.openedBy ?? 'landlord', files: i.files ?? [], created_at: iso(i.createdAt),
     })),
     transactions: db.transactions.map((t) => ({
       id: t.id, book_id: bookId, property_id: t.propertyId, unit_id: n(t.unitId), issue_id: issueOfTx.get(t.id) ?? null, date: t.date,
-      kind: t.kind, category_id: t.categoryId, amount: t.amount, payee: t.payee, memo: t.memo, account: t.account, bank_text: t.bankText ?? '', tenant_id: n(t.tenantId), loan_id: n(t.loanId), created_at: iso(t.createdAt),
+      kind: t.kind, category_id: t.categoryId, amount: t.amount, payee: t.payee, memo: t.memo, account: t.account, bank_text: t.bankText ?? '', tenant_id: n(t.tenantId), loan_id: n(t.loanId), files: t.files ?? [], created_at: iso(t.createdAt),
     })),
     issue_notes: db.issues.flatMap((i) => i.notes.map((x) => ({
       id: x.id ?? i.id + ':' + x.at, issue_id: i.id, book_id: bookId, author: x.author ?? 'landlord',
@@ -96,6 +96,9 @@ export function toRows(db: DB, bookId: string): Rows {
     })),
   }
 }
+
+/** A text[] column as an optional list (empty → left out). */
+const list = (v: unknown): string[] | undefined => (Array.isArray(v) && v.length ? (v as string[]) : undefined)
 
 const BOOK_COLS = 'id, business_name, accounts, grace_days, bank_rules, late_fee_mode, late_fee_value, deposit_return_days'
 
@@ -134,14 +137,14 @@ export function fromRows(rows: Rows, book: BookRow, prev: DB): DB {
     id: i.id, propertyId: i.property_id as string, unitId: (i.unit_id as string | null) ?? undefined, tenantId: (i.tenant_id as string | null) ?? undefined,
     kind: i.kind as Issue['kind'], title: i.title as string, details: i.details as string, priority: i.priority as Issue['priority'], status: i.status as Issue['status'],
     reportedOn: d(i.reported_on) ?? '', scheduledFor: d(i.scheduled_for), vendor: i.vendor as string, resolvedOn: d(i.resolved_on),
-    openedBy: i.opened_by as Issue['openedBy'], transactionIds: txOfIssue.get(i.id) ?? [], createdAt: ms(i.created_at), updatedAt: ms(i.updated_at),
+    openedBy: i.opened_by as Issue['openedBy'], files: list(i.files), transactionIds: txOfIssue.get(i.id) ?? [], createdAt: ms(i.created_at), updatedAt: ms(i.updated_at),
     notes: (notes.get(i.id) ?? []).sort((a, b) => ms(a.at) - ms(b.at)).map((x): IssueNote => ({
       id: x.id, at: ms(x.at), text: x.text as string, author: x.author as IssueNote['author'], shared: !x.internal,
     })),
   }))
   const transactions: Transaction[] = rows.transactions.map((t) => ({
     id: t.id, date: d(t.date) ?? '', propertyId: t.property_id as string, unitId: (t.unit_id as string | null) ?? undefined, kind: t.kind as Transaction['kind'],
-    categoryId: t.category_id as string, amount: Number(t.amount), payee: t.payee as string, memo: t.memo as string, account: t.account as string, bankText: (t.bank_text as string | null) || undefined, tenantId: (t.tenant_id as string | null) ?? undefined, loanId: (t.loan_id as string | null) ?? undefined,
+    categoryId: t.category_id as string, amount: Number(t.amount), payee: t.payee as string, memo: t.memo as string, account: t.account as string, bankText: (t.bank_text as string | null) || undefined, tenantId: (t.tenant_id as string | null) ?? undefined, loanId: (t.loan_id as string | null) ?? undefined, files: list(t.files),
     createdAt: ms(t.created_at), updatedAt: ms(t.updated_at),
   }))
   const reminders: Reminder[] = rows.reminders.map((r) => ({

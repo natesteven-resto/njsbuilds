@@ -123,6 +123,8 @@ create table public.issues (
   resolved_on date,
   -- 'landlord' or 'tenant': who opened it (tenant requests show up on the landlord's Today).
   opened_by text not null default 'landlord' check (opened_by in ('landlord', 'tenant')),
+  -- Photos / documents: ids of files kept on the landlord's device (the files themselves aren't uploaded yet).
+  files text[] not null default '{}',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (id, book_id),
@@ -160,6 +162,7 @@ create table public.transactions (
   bank_text text not null default '',  -- the bank's own description, for imported rows
   tenant_id text,                      -- who it's from / for (deposits, rent); older rows leave it empty
   loan_id text,                        -- part of a split mortgage payment
+  files text[] not null default '{}',  -- receipts: ids of files kept on the landlord's device
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (id, book_id),

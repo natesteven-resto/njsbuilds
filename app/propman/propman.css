@@ -380,3 +380,35 @@
 @media (min-width: 1024px) { .db-import-bar { bottom: 16px; } }
 .db-linkbtn { background: none; border: 0; padding: 0; color: var(--db-brand); font: inherit; font-weight: 700; cursor: pointer; }
 .db-letter { white-space: pre-wrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.55; background: var(--db-bg2); border: 1px solid var(--db-line); border-radius: 10px; padding: 14px; margin: 0; overflow-x: auto; }
+
+/* ── Receipts & photos ─────────────────────────────────────── */
+.db-files { display: flex; flex-wrap: wrap; gap: 8px; }
+.db-file {
+  width: 76px; height: 76px; border-radius: 10px; border: 1px solid var(--db-line); background: var(--db-bg2);
+  overflow: hidden; padding: 0; display: grid; place-items: center; cursor: pointer; color: var(--db-muted); flex: none;
+}
+.db-file img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.db-file:focus-visible { outline: 2px solid var(--db-brand, #f0b429); outline-offset: 2px; }
+.db-file-doc, .db-file-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px; }
+.db-file-doc svg, .db-file-add svg { width: 20px; height: 20px; }
+.db-file-doc span, .db-file-add span { font-size: 10.5px; line-height: 1.2; text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+.db-file-add { border-style: dashed; background: transparent; }
+.db-file-add:hover { color: var(--db-text); border-color: var(--db-muted); }
+.db-file-busy svg { width: 20px; height: 20px; }
+.db-spin { animation: db-spin 0.9s linear infinite; }
+@keyframes db-spin { to { transform: rotate(360deg) } }
+.db-viewer { position: fixed; inset: 0; z-index: 70; background: rgba(4,6,10,0.94); display: flex; flex-direction: column; }
+.db-viewer-bar { display: flex; align-items: center; gap: 8px; padding: 10px 12px; padding-top: calc(10px + env(safe-area-inset-top)); color: #e5e7eb; }
+.db-viewer-name { flex: 1; min-width: 0; font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-viewer-name small { font-weight: 400; color: #9ca3af; }
+.db-viewer-body { flex: 1; min-height: 0; position: relative; display: grid; place-items: center; padding: 8px 8px calc(12px + env(safe-area-inset-bottom)); color: #e5e7eb; }
+.db-viewer-body img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; }
+.db-viewer-body iframe { width: min(900px, 100%); height: 100%; border: 0; border-radius: 6px; background: #fff; }
+.db-viewer-body > svg { width: 28px; height: 28px; }
+.db-viewer-msg { max-width: 360px; text-align: center; line-height: 1.5; color: #d1d5db; }
+.db-viewer-nav {
+  position: absolute; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; border-radius: 999px; border: 0;
+  background: rgba(255,255,255,0.12); color: #fff; display: grid; place-items: center; cursor: pointer;
+}
+.db-viewer-nav svg { width: 22px; height: 22px; }
+.db-tx-clip { width: 13px; height: 13px; vertical-align: -2px; margin-left: 4px; color: var(--db-faint); }

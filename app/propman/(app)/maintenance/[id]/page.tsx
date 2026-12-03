@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { Check, ChevronLeft, Pencil, Plus, RotateCcw, Send } from 'lucide-react'
+import { Attachments } from '../../../_components/Attachments'
 import { TxList } from '../../../_components/TxList'
 import { useUI } from '../../../_components/ui'
 import { unitName } from '../../../_lib/agenda'
@@ -90,6 +91,11 @@ export default function IssueDetailPage() {
           <dt>Handled by</dt><dd>{issue.vendor || <span className="db-faint">Not assigned</span>}</dd>
           <dt>Details</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{issue.details || <span className="db-faint">None</span>}</dd>
         </dl>
+      </div>
+
+      <div className="db-card db-card-pad">
+        <div className="db-card-head"><h2 className="db-h2">Photos {issue.files?.length ? <span className="db-faint" style={{ fontSize: 14, fontWeight: 500 }}>{issue.files.length}</span> : null}</h2></div>
+        <Attachments ids={issue.files ?? []} onChange={(files) => updateIssue(issue.id, { files: files.length ? files : undefined })} addLabel="Add photo" empty="Before-and-after photos, the damage, the vendor’s quote. Kept on this device." />
       </div>
 
       <div className="db-card db-card-pad">

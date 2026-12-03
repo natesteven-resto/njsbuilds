@@ -8,6 +8,7 @@ import { currentTenant } from '../_lib/reports'
 import { centsToInput, parseMoney } from '../_lib/money'
 import { addTransaction, deleteTransaction, linkTransactionToIssue, restoreTransaction, updateTransaction, useDB } from '../_lib/store'
 import type { Transaction, TxKind } from '../_lib/types'
+import { Attachments } from './Attachments'
 import { Modal } from './Modal'
 import { useUI, type TxPrefill } from './ui'
 
@@ -21,6 +22,7 @@ interface Draft {
   payee: string
   memo: string
   account: string
+  files: string[]
 }
 
 export function TransactionForm({ edit, prefill, onClose }: { edit?: Transaction; prefill?: TxPrefill; onClose: () => void }) {
@@ -41,6 +43,7 @@ export function TransactionForm({ edit, prefill, onClose }: { edit?: Transaction
       payee: src.payee ?? '',
       memo: src.memo ?? '',
       account: src.account ?? db.settings.lastAccount ?? db.settings.accounts[0] ?? '',
+      files: edit?.files ?? [],
     }
   }, [edit, prefill, db.settings, properties])
 
@@ -97,6 +100,7 @@ export function TransactionForm({ edit, prefill, onClose }: { edit?: Transaction
     return {
       kind: d.kind, amount, date: d.date, propertyId: d.propertyId, unitId: d.unitId || undefined,
       categoryId: d.categoryId, payee: d.payee.trim(), memo: d.memo.trim(), account: d.account,
+      files: d.files.length ? d.files : undefined,
       // Keep who it's from (deposits, rent) unless the property or unit changed.
       tenantId: src?.tenantId && src.propertyId === d.propertyId && (src.unitId ?? '') === d.unitId ? src.tenantId : undefined,
     }
@@ -115,7 +119,7 @@ export function TransactionForm({ edit, prefill, onClose }: { edit?: Transaction
     if (prefill?.issueId) linkTransactionToIssue(prefill.issueId, saved.id)
     if (another) {
       setSavedCount((c) => c + 1)
-      setD((x) => ({ ...x, amount: '', payee: '', memo: '', categoryId: '' }))
+      setD((x) => ({ ...x, amount: '', payee: '', memo: '', categoryId: '', files: [] }))
       const el = document.querySelector<HTMLInputElement>('[data-autofocus]')
       el?.focus()
     } else {
@@ -210,6 +214,11 @@ export function TransactionForm({ edit, prefill, onClose }: { edit?: Transaction
             <label className="db-label" htmlFor="tx-memo">Memo</label>
             <input id="tx-memo" className="db-input" value={d.memo} onChange={(e) => patch({ memo: e.target.value })} placeholder="Optional note" autoComplete="off" />
           </div>
+        </div>
+
+        <div className="db-field">
+          <span className="db-label">{d.kind === 'expense' ? 'Receipt or bill' : 'Attachments'} <span className="db-faint" style={{ fontWeight: 500 }}>(optional)</span></span>
+          <Attachments ids={d.files} onChange={(files) => patch({ files })} addLabel={d.kind === 'expense' ? 'Add receipt' : 'Attach'} />
         </div>
 
         {error && <div className="db-error" role="alert">{error}</div>}

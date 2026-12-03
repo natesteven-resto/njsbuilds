@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Download, Plus, RotateCcw, Smartphone, Sparkles, Trash2, Upload } from 'lucide-react'
 import { AccountCard } from '../../_components/AccountCard'
 import { useUI } from '../../_components/ui'
@@ -8,7 +8,8 @@ import { downloadText } from '../../_lib/csv'
 import { centsToInput, parseMoney } from '../../_lib/money'
 import type { LateFee } from '../../_lib/types'
 import { today } from '../../_lib/dates'
-import { exportJSON, importJSON, loadSample, resetDB, updateSettings, useDB, useHydrated } from '../../_lib/store'
+import { allFiles, clearFiles, filesForBackup, fmtSize, restoreBackupFiles, type BackupFile } from '../../_lib/files'
+import { exportJSON, importJSON, loadSample, resetDB, updateSettings, usedFileIds, useDB, useHydrated } from '../../_lib/store'
 
 export default function SettingsPage() {
   const db = useDB()
@@ -18,6 +19,15 @@ export default function SettingsPage() {
   const [confirmReset, setConfirmReset] = useState(false)
   const [confirmSample, setConfirmSample] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  const [stored, setStored] = useState<{ count: number; bytes: number } | null>(null)
+  const used = usedFileIds(db)
+  const usedKey = [...used].sort().join(',')
+  useEffect(() => {
+    void allFiles().then((fs) => {
+      const mine = fs.filter((f) => usedKey.split(',').includes(f.id))
+      setStored({ count: mine.length, bytes: mine.reduce((a, f) => a + f.size, 0) })
+    })
+  }, [usedKey])
 
   if (!hydrated) return <div className="db-skel" style={{ height: 300 }} />
 
@@ -32,9 +42,23 @@ export default function SettingsPage() {
   const onImport = async (file: File) => {
     const text = await file.text()
     const res = importJSON(text)
-    if (res.ok) toast('Imported ' + res.properties + ' properties and ' + res.transactions + ' transactions')
-    else toast(res.error)
+    let restored = 0
+    if (res.ok) {
+      try {
+        const files = (JSON.parse(text) as { files?: BackupFile[] }).files
+        if (Array.isArray(files)) restored = await restoreBackupFiles(files)
+      } catch { /* the books came in; the files didn't */ }
+      toast('Imported ' + res.properties + ' properties and ' + res.transactions + ' transactions' + (restored ? ' with ' + restored + ' receipts and photos' : ''))
+    } else toast(res.error)
     if (fileRef.current) fileRef.current.value = ''
+  }
+
+  // The backup carries the receipts and photos too, so a new phone or computer gets everything.
+  const exportBackup = async () => {
+    const files = used.size ? await filesForBackup(used) : []
+    const text = files.length ? JSON.stringify({ ...JSON.parse(exportJSON()), files }, null, 2) : exportJSON()
+    downloadText('propman-backup-' + today() + '.json', text, 'application/json')
+    toast(files.length ? 'Backup downloaded with ' + files.length + ' receipts and photos' : 'Backup downloaded')
   }
 
   const hasData = db.properties.length > 0 || db.transactions.length > 0
@@ -88,14 +112,14 @@ export default function SettingsPage() {
       <div className="db-card db-card-pad" style={{ display: 'grid', gap: 12 }}>
         <div>
           <h2 className="db-h2">Your data</h2>
-          <div className="db-sub db-num">{db.properties.length} properties &middot; {db.transactions.length} transactions &middot; {(bytes / 1024).toFixed(1)} KB in this browser.</div>
+          <div className="db-sub db-num">{db.properties.length} properties &middot; {db.transactions.length} transactions &middot; {(bytes / 1024).toFixed(1)} KB{stored && stored.count > 0 ? <> &middot; {stored.count} receipts and photos ({fmtSize(stored.bytes)})</> : null} in this browser.</div>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          <button type="button" className="db-btn" onClick={() => { downloadText('propman-backup-' + today() + '.json', exportJSON(), 'application/json'); toast('Backup downloaded') }} disabled={!hasData}><Download /> Export backup</button>
+          <button type="button" className="db-btn" onClick={() => void exportBackup()} disabled={!hasData}><Download /> Export backup</button>
           <button type="button" className="db-btn" onClick={() => fileRef.current?.click()}><Upload /> Import backup</button>
           <input ref={fileRef} type="file" accept="application/json,.json" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) void onImport(f) }} />
         </div>
-        <div className="db-help">Export before switching devices or clearing browser data. Import replaces everything here with the file.</div>
+        <div className="db-help">Export before switching devices or clearing browser data. Import replaces everything here with the file. Receipts and photos are included in the backup.</div>
         <hr style={{ border: 0, borderTop: '1px solid var(--db-line)', margin: '4px 0' }} />
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           {!confirmSample ? (
@@ -106,7 +130,7 @@ export default function SettingsPage() {
           {!confirmReset ? (
             <button type="button" className="db-btn db-btn-ghost" onClick={() => setConfirmReset(true)} disabled={!hasData}><RotateCcw /> Erase everything</button>
           ) : (
-            <button type="button" className="db-btn db-btn-danger" onClick={() => { resetDB(); setConfirmReset(false); toast('All data erased') }}>Yes, erase all {db.transactions.length} transactions</button>
+            <button type="button" className="db-btn db-btn-danger" onClick={() => { resetDB(); void clearFiles(); setConfirmReset(false); toast('All data erased') }}>Yes, erase all {db.transactions.length} transactions</button>
           )}
         </div>
       </div>
