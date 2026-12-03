@@ -273,10 +273,26 @@ export interface RentLine {
   unit: Unit
   tenant: Tenant
   rent: number
+  /** Rent + late-fee money received for this month. */
   paid: number
+  /** Late fee charged this month (0 when on time, waived or turned off). */
+  fee: number
+  /** True when a fee would apply but was waived. */
+  feeWaived: boolean
+  /** What's still owed: rent + fee − paid. */
+  owed: number
   /** YYYY-MM-DD this month's rent is due. */
   due: string
+  /** Last day before it counts as late (due + grace days). */
+  lateOn: string
   state: 'paid' | 'partial' | 'upcoming' | 'due' | 'late'
+}
+
+/** The late fee for a month's rent under the landlord's settings. */
+export function lateFeeAmount(settings: DB['settings'], rent: number): number {
+  const f = settings.lateFee
+  if (!f || f.mode === 'none' || !(f.value > 0)) return 0
+  return f.mode === 'flat' ? Math.round(f.value) : Math.round((rent * f.value) / 100)
 }
 
 /** One line per occupied unit for a month: who owes what, and whether it's late. */
@@ -288,19 +304,28 @@ export function rentLines(db: DB, month: string, on: string = today()): RentLine
     for (const u of p.units) {
       const tenant = currentTenant(db.tenants, u.id, on)
       if (!tenant || u.rent <= 0) continue
-      let paid = 0
-      for (const t of db.transactions) {
-        if (t.kind !== 'income' || t.categoryId !== 'rent' || t.propertyId !== p.id || monthKey(t.date) !== month) continue
-        // Single-unit properties don't need the unit picked on every payment.
-        if (t.unitId === u.id || (!t.unitId && p.units.length === 1)) paid += t.amount
-      }
       const day = Math.min(Math.max(tenant.dueDay || 1, 1), 28)
       const due = month + '-' + (day < 10 ? '0' + day : String(day))
       const lateOn = addDays(due, grace)
-      const state: RentLine['state'] = paid >= u.rent ? 'paid' : on > lateOn ? (paid > 0 ? 'partial' : 'late') : on >= due ? (paid > 0 ? 'partial' : 'due') : 'upcoming'
-      lines.push({ property: p, unit: u, tenant, rent: u.rent, paid, due, state })
+      let paid = 0
+      let paidInTime = 0
+      for (const t of db.transactions) {
+        if (t.kind !== 'income' || (t.categoryId !== 'rent' && t.categoryId !== 'late_fees') || t.propertyId !== p.id || monthKey(t.date) !== month) continue
+        if (t.tenantId && t.tenantId !== tenant.id) continue
+        // Single-unit properties don't need the unit picked on every payment.
+        if (t.unitId === u.id || (!t.unitId && p.units.length === 1)) {
+          paid += t.amount
+          if (t.categoryId === 'rent' && t.date <= lateOn) paidInTime += t.amount
+        }
+      }
+      const isLate = on > lateOn && paidInTime < u.rent
+      const waived = (tenant.feesWaived ?? []).includes(month)
+      const wouldBe = isLate ? lateFeeAmount(db.settings, u.rent) : 0
+      const fee = waived ? 0 : wouldBe
+      const owed = Math.max(0, u.rent + fee - paid)
+      const state: RentLine['state'] = owed === 0 ? 'paid' : on > lateOn ? (paid > 0 ? 'partial' : 'late') : on >= due ? (paid > 0 ? 'partial' : 'due') : 'upcoming'
+      lines.push({ property: p, unit: u, tenant, rent: u.rent, paid, fee, feeWaived: waived && wouldBe > 0, owed, due, lateOn, state })
     }
   }
   return lines
 }
-

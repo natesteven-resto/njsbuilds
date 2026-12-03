@@ -211,8 +211,13 @@ export function updateProperty(id: string, patch: Partial<Property>) {
     properties: db.properties.map((p) => (p.id === id ? { ...p, ...patch, id } : p)),
     // Same as the database: removing a unit removes its tenants and unlinks everything else.
     tenants: removed.size ? db.tenants.filter((t) => !removed.has(t.unitId)) : db.tenants,
+    // (Transactions of removed tenants keep their row; the tenant link is dropped below.)
     issues: removed.size ? db.issues.map(drop) : db.issues,
-    transactions: removed.size ? db.transactions.map(drop) : db.transactions,
+    transactions: removed.size ? db.transactions.map((t) => {
+      const x = drop(t)
+      const gone = x.tenantId && db.tenants.some((n) => n.id === x.tenantId && removed.has(n.unitId))
+      return gone ? { ...x, tenantId: undefined } : x
+    }) : db.transactions,
     reminders: removed.size ? db.reminders.map(drop) : db.reminders,
   })
 }
@@ -245,6 +250,7 @@ export function deleteTenant(id: string) {
     ...db,
     tenants: db.tenants.filter((t) => t.id !== id),
     issues: db.issues.map((i) => (i.tenantId === id ? { ...i, tenantId: undefined } : i)),
+    transactions: db.transactions.map((t) => (t.tenantId === id ? { ...t, tenantId: undefined } : t)),
   })
 }
 
@@ -344,6 +350,36 @@ export function importBankTransactions(rows: Omit<Transaction, 'id' | 'createdAt
     settings: { ...db.settings, bankRules, lastAccount: rows[0]?.account || db.settings.lastAccount },
   })
   return txs
+}
+
+/** Move-out: book the deposit settlement and mark the tenant's deposit as settled. */
+export function settleDeposit(tenantId: string, date: string, rows: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>[]): Transaction[] {
+  const now = Date.now()
+  const txs = rows.map((t, i): Transaction => ({ ...t, id: uid(), createdAt: now + i, updatedAt: now + i }))
+  set({
+    ...db,
+    transactions: [...db.transactions, ...txs],
+    tenants: db.tenants.map((t) => (t.id === tenantId ? { ...t, depositSettledOn: date } : t)),
+  })
+  return txs
+}
+
+/** Undo a settlement: remove what it booked and mark the deposit open again. */
+export function unsettleDeposit(tenantId: string, txIds: string[]) {
+  const gone = new Set(txIds)
+  set({
+    ...db,
+    transactions: db.transactions.filter((t) => !gone.has(t.id)),
+    tenants: db.tenants.map((t) => (t.id === tenantId ? { ...t, depositSettledOn: undefined } : t)),
+  })
+}
+
+/** Waive (or un-waive) a month's late fee for a tenant. */
+export function setFeeWaived(tenantId: string, month: string, waived: boolean) {
+  const t = db.tenants.find((x) => x.id === tenantId)
+  if (!t) return
+  const list = (t.feesWaived ?? []).filter((m) => m !== month)
+  updateTenant(tenantId, { feesWaived: waived ? [...list, month].sort() : list })
 }
 
 /** Undo a bank import. */

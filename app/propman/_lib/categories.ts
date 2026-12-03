@@ -51,6 +51,7 @@ export const CATEGORIES: Category[] = [
   { id: 'capital_improvement', name: 'Capital improvement', kind: 'expense', pl: false, hint: 'Roof, HVAC, remodel — depreciated, not expensed' },
   { id: 'mortgage_principal', name: 'Mortgage principal', kind: 'expense', pl: false, hint: 'Loan paydown — not deductible' },
   { id: 'deposit_return', name: 'Security deposit returned', kind: 'expense', pl: false },
+  { id: 'deposit_applied', name: 'Deposit kept', kind: 'expense', pl: false, hint: 'Deposit money you kept; the matching income is booked separately' },
   { id: 'owner_draw', name: 'Owner draw', kind: 'expense', pl: false, hint: 'Cash you took out — not an expense' },
 ]
 

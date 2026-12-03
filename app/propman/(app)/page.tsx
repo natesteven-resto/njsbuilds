@@ -2,16 +2,16 @@
 
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
-import { BellRing, CalendarClock, Check, CheckCircle2, ChevronRight, DoorOpen, FileClock, Plus, Wallet, Wrench, type LucideIcon } from 'lucide-react'
+import { BellRing, CalendarClock, Check, CheckCircle2, ChevronRight, DoorOpen, FileClock, PiggyBank, Plus, Wallet, Wrench, type LucideIcon } from 'lucide-react'
 import { EmptyState } from '../_components/EmptyState'
 import { useUI } from '../_components/ui'
 import { buildAgenda, upcoming, type AgendaItem, type AgendaKind } from '../_lib/agenda'
 import { fmtDate, monthKey, monthLabel, today } from '../_lib/dates'
 import { fmtMoney, pct } from '../_lib/money'
 import { occupancy, rentStatus } from '../_lib/reports'
-import { completeReminder, undoCompleteReminder, useDB, useHydrated } from '../_lib/store'
+import { completeReminder, setFeeWaived, undoCompleteReminder, useDB, useHydrated } from '../_lib/store'
 
-const ICONS: Record<AgendaKind, LucideIcon> = { rent: Wallet, lease: FileClock, issue: Wrench, reminder: BellRing, vacancy: DoorOpen }
+const ICONS: Record<AgendaKind, LucideIcon> = { rent: Wallet, lease: FileClock, issue: Wrench, reminder: BellRing, vacancy: DoorOpen, deposit: PiggyBank }
 
 function greeting(): string {
   const h = new Date().getHours()
@@ -53,7 +53,15 @@ export default function TodayPage() {
     switch (item.kind) {
       case 'rent': {
         const l = item.rent!
-        return <button type="button" className="db-btn db-btn-sm" onClick={() => openTx({ prefill: { kind: 'income', categoryId: 'rent', propertyId: l.property.id, unitId: l.property.units.length > 1 ? l.unit.id : undefined, amount: l.rent - l.paid, payee: l.tenant.name } })}><Plus /> Record payment</button>
+        const month = l.due.slice(0, 7)
+        const waive = () => {
+          setFeeWaived(l.tenant.id, month, true)
+          toast('Late fee waived', { label: 'Undo', onClick: () => setFeeWaived(l.tenant.id, month, false) })
+        }
+        return <>
+          <button type="button" className="db-btn db-btn-sm" onClick={() => openTx({ prefill: { kind: 'income', categoryId: l.paid >= l.rent ? 'late_fees' : 'rent', propertyId: l.property.id, unitId: l.property.units.length > 1 ? l.unit.id : undefined, amount: l.owed, payee: l.tenant.name, tenantId: l.tenant.id } })}><Plus /> Record payment</button>
+          {l.fee > 0 && <button type="button" className="db-btn db-btn-ghost db-btn-sm" onClick={waive}>Waive fee</button>}
+        </>
       }
       case 'reminder':
         return <>

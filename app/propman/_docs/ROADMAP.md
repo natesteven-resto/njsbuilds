@@ -67,12 +67,24 @@ Still to do in Phase 2:
   original text is kept on the transaction (`bankText` / `bank_text`). Undo right after import.
 - Logic in `_lib/bank.ts`; `_docs/bank-test.mts` checks it (21 checks).
 
+### Deposits and late fees (built 2026-12-02)
+- **Late fee** (Settings): none, flat $, or % of rent. Charged once when a month's rent isn't paid in full by the
+  end of the grace period. Today shows "owes $X · includes $50 late fee" with **Waive fee** (undo-able, stored per
+  month on the tenant). Record payment books a leftover fee as Late fees. The tenant portal shows the same balance
+  (`portal_home.late_fee`, same rules as `rentLines`).
+- **Deposits** (tenant page): on the lease / received / returned / kept / holding now, with the ledger. "Record it
+  in the books" for deposits collected before PropMan. **Settle deposit** at move-out: deductions with reasons
+  (unpaid rent, damage, cleaning, other), refund worked out, booked as refund + income + a balancing "Deposit
+  kept" line, and an itemized statement to copy, email or text. Undo right after.
+- Today: "Settle X's deposit, due back by …" after a move-out (Settings → days to return, default 30).
+- Transactions can name a tenant (`tenantId` / `transactions.tenant_id`); deposit rows without one are matched
+  by unit and dates.
+
 ### Phase 3: money in and out
 - **Banking**: bank CSV import is done (above). Next: split a mortgage payment into interest + principal,
   match a bank line to an existing manual entry instead of skipping it, Plaid later if worth the cost.
 - Rent payments through the tenant portal (Stripe ACH), auto-recorded as rent income.
-- Late fees auto-calculated from lease terms.
-- Deposits ledger: held / returned / applied, per tenant.
+- Per-tenant late fee terms (today it's one setting for everyone); daily late fees.
 
 ### Phase 4: paperwork & notices
 - Lease documents per tenant (upload, expiry tracked; e-sign later).

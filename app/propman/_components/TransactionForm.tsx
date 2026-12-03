@@ -86,6 +86,7 @@ export function TransactionForm({ edit, prefill, onClose }: { edit?: Transaction
     patch({ kind, categoryId: keep ? d.categoryId : '' })
   }
 
+  const src = edit ?? prefill
   const validate = (): Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'> | null => {
     const amount = parseMoney(d.amount)
     if (amount === null || amount <= 0) { setError('Enter an amount greater than zero.'); return null }
@@ -96,6 +97,8 @@ export function TransactionForm({ edit, prefill, onClose }: { edit?: Transaction
     return {
       kind: d.kind, amount, date: d.date, propertyId: d.propertyId, unitId: d.unitId || undefined,
       categoryId: d.categoryId, payee: d.payee.trim(), memo: d.memo.trim(), account: d.account,
+      // Keep who it's from (deposits, rent) unless the property or unit changed.
+      tenantId: src?.tenantId && src.propertyId === d.propertyId && (src.unitId ?? '') === d.unitId ? src.tenantId : undefined,
     }
   }
 

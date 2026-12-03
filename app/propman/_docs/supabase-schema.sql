@@ -25,6 +25,10 @@ create table public.books (
   grace_days int not null default 5 check (grace_days between 0 and 28),
   -- Remembered bank-import choices: [{key, skip?, propertyId?, unitId?, categoryId?, payee?}]
   bank_rules jsonb not null default '[]'::jsonb check (jsonb_typeof(bank_rules) = 'array'),
+  -- Late fee added to a month's rent once it's past the grace period: flat cents, or percent of rent.
+  late_fee_mode text not null default 'none' check (late_fee_mode in ('none', 'flat', 'percent')),
+  late_fee_value numeric not null default 0 check (late_fee_value >= 0),
+  deposit_return_days int not null default 30 check (deposit_return_days between 0 and 90),
   created_at timestamptz not null default now()
 );
 
@@ -71,6 +75,8 @@ create table public.tenants (
   deposit bigint,
   move_out date,
   notes text not null default '',
+  deposit_settled_on date,
+  fees_waived text[] not null default '{}',   -- months (YYYY-MM) whose late fee was waived
   -- Set when the tenant signs in to the portal with this email (see portal_claim()).
   user_id uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
@@ -132,12 +138,14 @@ create table public.transactions (
   memo text not null default '',
   account text not null default '',
   bank_text text not null default '',  -- the bank's own description, for imported rows
+  tenant_id text,                      -- who it's from / for (deposits, rent); older rows leave it empty
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (id, book_id),
   foreign key (property_id, book_id) references public.properties(id, book_id) on delete cascade,
   foreign key (unit_id, book_id) references public.units(id, book_id) on delete set null (unit_id),
-  foreign key (issue_id, book_id) references public.issues(id, book_id) on delete set null (issue_id)
+  foreign key (issue_id, book_id) references public.issues(id, book_id) on delete set null (issue_id),
+  foreign key (tenant_id, book_id) references public.tenants(id, book_id) on delete set null (tenant_id)
 );
 
 create table public.reminders (
@@ -277,22 +285,37 @@ create or replace function public.portal_home()
 returns table (
   tenant_id text, tenant_name text, property_name text, address text, city text, state text, zip text,
   unit_label text, single_unit boolean, rent bigint, due_day int, lease_start date, lease_end date, deposit bigint,
-  landlord_name text, paid_this_month bigint
+  landlord_name text, paid_this_month bigint, late_fee bigint
 )
 language sql stable security definer set search_path = public as $$
+  -- Same rules as the landlord app (_lib/reports.ts rentLines): rent + late-fee payments this month,
+  -- and a fee once the grace period has passed without the month's rent paid in full (unless waived).
   select t.id, t.name, p.name, p.address, p.city, p.state, p.zip,
-         u.label, (select count(*) = 1 from public.units x where x.property_id = p.id), u.rent, t.due_day,
-         t.lease_start, t.lease_end, t.deposit, b.business_name,
-         coalesce((
-           select sum(tx.amount) from public.transactions tx
-           where tx.property_id = t.property_id and tx.kind = 'income' and tx.category_id = 'rent'
-             and date_trunc('month', tx.date) = date_trunc('month', current_date)
-             and (tx.unit_id = t.unit_id or (tx.unit_id is null and (select count(*) = 1 from public.units x where x.property_id = p.id)))
-         ), 0)::bigint
+         u.label, m.single, u.rent, t.due_day, t.lease_start, t.lease_end, t.deposit, b.business_name,
+         pay.total::bigint,
+         case
+           when current_date > m.late_on and pay.in_time < u.rent and not (to_char(current_date, 'YYYY-MM') = any(t.fees_waived))
+           then case b.late_fee_mode when 'flat' then round(b.late_fee_value) when 'percent' then round(u.rent * b.late_fee_value / 100) else 0 end
+           else 0
+         end::bigint
   from public.tenants t
   join public.properties p on p.id = t.property_id
   join public.units u on u.id = t.unit_id
   join public.books b on b.id = t.book_id
+  cross join lateral (
+    select (select count(*) = 1 from public.units x where x.property_id = p.id) as single,
+           make_date(extract(year from current_date)::int, extract(month from current_date)::int, least(greatest(t.due_day, 1), 28))
+             + b.grace_days as late_on
+  ) m
+  cross join lateral (
+    select coalesce(sum(tx.amount), 0) as total,
+           coalesce(sum(tx.amount) filter (where tx.category_id = 'rent' and tx.date <= m.late_on), 0) as in_time
+    from public.transactions tx
+    where tx.property_id = t.property_id and tx.kind = 'income' and tx.category_id in ('rent', 'late_fees')
+      and date_trunc('month', tx.date) = date_trunc('month', current_date)
+      and (tx.tenant_id is null or tx.tenant_id = t.id)
+      and (tx.unit_id = t.unit_id or (tx.unit_id is null and m.single))
+  ) pay
   where t.id in (select public.my_tenant_ids())
 $$;
 
@@ -305,7 +328,8 @@ language sql stable security definer set search_path = public as $$
   join public.transactions tx on tx.property_id = t.property_id
   where t.id = p_tenant_id and t.id in (select public.my_tenant_ids())
     and tx.kind = 'income'
-    and tx.category_id in ('rent', 'late_fees', 'pet_fees', 'other_income', 'deposit_received')
+    and tx.category_id in ('rent', 'late_fees', 'pet_fees', 'other_income', 'security_deposit')
+    and (tx.tenant_id is null or tx.tenant_id = t.id)
     and (tx.unit_id = t.unit_id or (tx.unit_id is null and (select count(*) = 1 from public.units x where x.property_id = t.property_id)))
     and (t.lease_start is null or tx.date >= t.lease_start)
   order by tx.date desc

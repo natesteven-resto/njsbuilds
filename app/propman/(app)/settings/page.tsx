@@ -5,6 +5,8 @@ import { Download, Plus, RotateCcw, Smartphone, Sparkles, Trash2, Upload } from 
 import { AccountCard } from '../../_components/AccountCard'
 import { useUI } from '../../_components/ui'
 import { downloadText } from '../../_lib/csv'
+import { centsToInput, parseMoney } from '../../_lib/money'
+import type { LateFee } from '../../_lib/types'
 import { today } from '../../_lib/dates'
 import { exportJSON, importJSON, loadSample, resetDB, updateSettings, useDB, useHydrated } from '../../_lib/store'
 
@@ -59,6 +61,12 @@ export default function SettingsPage() {
           <input id="s-grace" className="db-input db-num" style={{ maxWidth: 120 }} inputMode="numeric" value={String(db.settings.graceDays ?? 5)} onChange={(e) => { const n = parseInt(e.target.value.replace(/\D/g, ''), 10); updateSettings({ graceDays: Number.isFinite(n) ? Math.min(n, 28) : 0 }) }} />
           <div className="db-help" style={{ marginTop: 6 }}>How many days after the due date before Today flags rent as late.</div>
         </div>
+        <LateFeeField />
+        <div className="db-field">
+          <label className="db-label" htmlFor="s-deprtn">Days to return a deposit after move-out</label>
+          <input id="s-deprtn" className="db-input db-num" style={{ maxWidth: 120 }} inputMode="numeric" value={String(db.settings.depositReturnDays ?? 30)} onChange={(e) => { const n = parseInt(e.target.value.replace(/\D/g, ''), 10); updateSettings({ depositReturnDays: Number.isFinite(n) ? Math.min(n, 90) : 0 }) }} />
+          <div className="db-help" style={{ marginTop: 6 }}>Set by your state (often 14 to 45 days). Today reminds you before it runs out.</div>
+        </div>
       </div>
 
       <div className="db-card db-card-pad" style={{ display: 'grid', gap: 12 }}>
@@ -109,6 +117,43 @@ export default function SettingsPage() {
           <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}><Smartphone size={18} className="db-brandc" style={{ marginTop: 2, flex: 'none' }} /><div><b>iPhone app</b><div className="db-sub">Snap a receipt at Home Depot, tag the property, done.</div></div></div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}><Download size={18} className="db-brandc" style={{ marginTop: 2, flex: 'none' }} /><div><b>Bank import</b><div className="db-sub">Pull transactions from your bank and categorize with one tap per row.</div></div></div>
         </div>
+      </div>
+    </div>
+  )
+}
+
+function LateFeeField() {
+  const db = useDB()
+  const fee = db.settings.lateFee ?? { mode: 'none' as const, value: 0 }
+  const [text, setText] = useState(fee.mode === 'flat' ? centsToInput(fee.value) : fee.mode === 'percent' ? String(fee.value) : '')
+  const setMode = (mode: LateFee['mode']) => {
+    const value = mode === 'flat' ? 5000 : mode === 'percent' ? 5 : 0
+    setText(mode === 'flat' ? centsToInput(value) : mode === 'percent' ? String(value) : '')
+    updateSettings({ lateFee: { mode, value } })
+  }
+  const onValue = (v: string) => {
+    setText(v)
+    const n = fee.mode === 'flat' ? parseMoney(v) : Number(v.replace(/[^\d.]/g, ''))
+    if (n !== null && Number.isFinite(n) && n >= 0) updateSettings({ lateFee: { mode: fee.mode, value: fee.mode === 'percent' ? Math.min(n, 100) : n } })
+  }
+  return (
+    <div className="db-field">
+      <span className="db-label">Late fee</span>
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+        <div className="db-seg" role="group" aria-label="Late fee">
+          <button type="button" aria-pressed={fee.mode === 'none'} onClick={() => setMode('none')}>None</button>
+          <button type="button" aria-pressed={fee.mode === 'flat'} onClick={() => setMode('flat')}>Flat $</button>
+          <button type="button" aria-pressed={fee.mode === 'percent'} onClick={() => setMode('percent')}>% of rent</button>
+        </div>
+        {fee.mode !== 'none' && (
+          <div style={{ position: 'relative' }}>
+            <span style={{ position: 'absolute', top: 11, [fee.mode === 'flat' ? 'left' : 'right']: 12, color: 'var(--db-faint)' }}>{fee.mode === 'flat' ? '$' : '%'}</span>
+            <input className="db-input db-num" aria-label="Late fee amount" style={{ maxWidth: 120, paddingLeft: fee.mode === 'flat' ? 26 : 12 }} inputMode="decimal" value={text} onChange={(e) => onValue(e.target.value)} />
+          </div>
+        )}
+      </div>
+      <div className="db-help" style={{ marginTop: 6 }}>
+        {fee.mode === 'none' ? 'No fee. Late rent is still flagged on Today.' : 'Added once to the month’s rent when it isn’t paid in full by the end of the grace period. You can waive it from Today.'}
       </div>
     </div>
   )

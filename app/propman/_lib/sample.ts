@@ -52,7 +52,7 @@ export function buildSample(): DB {
     { id: 't_okafor', propertyId: river.id, unitId: 'u_r1', name: 'J. Okafor', email: 'j.okafor@example.com', phone: '(316) 555-0161', dueDay: 1, deposit: 89500, notes: 'Month-to-month.', createdAt: now },
     { id: 't_priya', propertyId: river.id, unitId: 'u_r2', name: 'Priya Natarajan', email: 'priya.n@example.com', phone: '(316) 555-0119', leaseStart: addMonths(ym + '-01', -5), leaseEnd: addDays(addMonths(ym + '-01', 7), -1), dueDay: 1, deposit: 89500, notes: '', createdAt: now },
     { id: 't_blake', propertyId: river.id, unitId: 'u_r4', name: 'Tom & Erin Blake', email: 'blakes@example.com', phone: '(316) 555-0175', leaseStart: addMonths(ym + '-01', -11), leaseEnd: addDays(addMonths(ym + '-01', 1), -1), dueDay: 1, deposit: 89500, notes: '', createdAt: now },
-    { id: 't_reyes', propertyId: river.id, unitId: 'u_r3', name: 'Sam Reyes', email: '', phone: '', leaseStart: addMonths(ym + '-01', -26), leaseEnd: addDays(addMonths(ym + '-01', -2), -1), moveOut: addDays(addMonths(ym + '-01', -2), -1), dueDay: 1, deposit: 92500, notes: 'Moved out; deposit refunded in full.', createdAt: now - 1 },
+    { id: 't_reyes', propertyId: river.id, unitId: 'u_r3', name: 'Sam Reyes', email: '', phone: '', leaseStart: addMonths(ym + '-01', -26), leaseEnd: addDays(addMonths(ym + '-01', -2), -1), moveOut: addDays(addMonths(ym + '-01', -2), -1), depositSettledOn: addDays(addMonths(ym + '-01', -2), 12), dueDay: 1, deposit: 92500, notes: 'Moved out; deposit refunded in full.', createdAt: now - 1 },
   ]
   const tenantOf = (unitId: string) => tenants.find((t) => t.unitId === unitId && !t.moveOut)
 
@@ -154,6 +154,6 @@ export function buildSample(): DB {
     transactions: txs.sort((a, b) => (a.date < b.date ? -1 : 1)),
     issues,
     reminders,
-    settings: { businessName: 'Sample Portfolio LLC', accounts: ['Checking', 'Credit card', 'Cash'], lastPropertyId: maple.id, lastAccount: 'Checking', graceDays: 5 },
+    settings: { businessName: 'Sample Portfolio LLC', accounts: ['Checking', 'Credit card', 'Cash'], lastPropertyId: maple.id, lastAccount: 'Checking', graceDays: 5, lateFee: { mode: 'flat', value: 5000 }, depositReturnDays: 30 },
   }
 }

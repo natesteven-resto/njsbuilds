@@ -3,11 +3,12 @@
 
 import { daysBetween, fmtDate, monthKey, relDay, today } from './dates'
 import { fmtMoney } from './money'
+import { depositsDue } from './deposits'
 import { currentTenant, rentLines, type RentLine } from './reports'
 import type { DB, Issue, Property, Reminder, Tenant, Unit } from './types'
 
 export type AgendaTone = 'urgent' | 'soon' | 'info'
-export type AgendaKind = 'rent' | 'lease' | 'issue' | 'reminder' | 'vacancy'
+export type AgendaKind = 'rent' | 'lease' | 'issue' | 'reminder' | 'vacancy' | 'deposit'
 
 export interface AgendaItem {
   id: string
@@ -39,18 +40,35 @@ export function buildAgenda(db: DB, on: string = today()): AgendaItem[] {
   // Rent
   for (const line of rentLines(db, monthKey(on), on)) {
     if (line.state === 'paid' || line.state === 'upcoming') continue
-    const owed = line.rent - line.paid
-    const late = line.state === 'late' || (line.state === 'partial' && on > line.due)
     const daysLate = daysBetween(line.due, on)
     items.push({
       id: 'rent:' + line.unit.id,
       kind: 'rent',
-      tone: late && daysLate > (db.settings.graceDays ?? 5) ? 'urgent' : 'soon',
-      title: line.tenant.name + ' owes ' + fmtMoney(owed, { cents: false }),
-      detail: unitName(line.property, line.unit) + ' · ' + (daysLate === 0 ? 'due today' : 'due ' + fmtDate(line.due) + ' (' + daysLate + (daysLate === 1 ? ' day' : ' days') + ' ago)') + (line.paid > 0 ? ' · ' + fmtMoney(line.paid, { cents: false }) + ' paid' : ''),
+      tone: on > line.lateOn ? 'urgent' : 'soon',
+      title: line.tenant.name + ' owes ' + fmtMoney(line.owed, { cents: false }),
+      detail: unitName(line.property, line.unit) + ' · ' + (daysLate === 0 ? 'due today' : 'due ' + fmtDate(line.due) + ' (' + daysLate + (daysLate === 1 ? ' day' : ' days') + ' ago)')
+        + (line.fee > 0 ? ' · includes ' + fmtMoney(line.fee, { cents: false }) + ' late fee' : '')
+        + (line.paid > 0 ? ' · ' + fmtMoney(line.paid, { cents: false }) + ' paid' : ''),
       date: line.due,
       property: line.property,
       rent: line,
+    })
+  }
+
+  // Deposits to settle after a move-out
+  for (const d of depositsDue(db, on)) {
+    const p = props.get(d.tenant.propertyId)
+    if (!p) continue
+    const u = p.units.find((x) => x.id === d.tenant.unitId)
+    items.push({
+      id: 'deposit:' + d.tenant.id,
+      kind: 'deposit',
+      tone: d.daysLeft <= 7 ? 'urgent' : 'soon',
+      title: 'Settle ' + d.tenant.name + '’s ' + fmtMoney(d.held, { cents: false }) + ' deposit',
+      detail: unitName(p, u) + ' · moved out ' + fmtDate(d.tenant.moveOut!) + ' · ' + (d.daysLeft < 0 ? 'was due back ' + fmtDate(d.dueBy) : 'due back by ' + fmtDate(d.dueBy) + ' (' + d.daysLeft + (d.daysLeft === 1 ? ' day' : ' days') + ' left)'),
+      date: d.dueBy,
+      property: p,
+      href: '/propman/tenants/' + d.tenant.id + '#deposit',
     })
   }
 

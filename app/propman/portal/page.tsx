@@ -11,7 +11,7 @@ import { fmtMoney } from '../_lib/money'
 interface Home {
   tenant_id: string; tenant_name: string; property_name: string; address: string; city: string; state: string; zip: string
   unit_label: string; single_unit: boolean; rent: number; due_day: number; lease_start: string | null; lease_end: string | null
-  deposit: number | null; landlord_name: string; paid_this_month: number
+  deposit: number | null; landlord_name: string; paid_this_month: number; late_fee?: number | null
 }
 interface Payment { id: string; date: string; category_id: string; amount: number; memo: string }
 interface PortalIssue {
@@ -71,7 +71,8 @@ export default function PortalPage() {
 
   const on = today()
   const dueDate = on.slice(0, 7) + '-' + String(home.due_day).padStart(2, '0')
-  const owed = Math.max(0, Number(home.rent) - Number(home.paid_this_month))
+  const lateFee = Number(home.late_fee ?? 0)
+  const owed = Math.max(0, Number(home.rent) + lateFee - Number(home.paid_this_month))
   const where = home.single_unit ? home.property_name : home.property_name + ' · ' + home.unit_label
 
   return (
@@ -99,6 +100,7 @@ export default function PortalPage() {
               <span className="db-kpi-label">This month</span>
               <span className={'db-kpi-value db-num ' + (owed === 0 ? 'db-income' : '')}>{owed === 0 ? 'Paid' : fmtMoney(owed, { cents: false })}</span>
               <span className="db-kpi-foot">{owed === 0 ? 'Thank you!' : 'Due ' + fmtDate(dueDate) + ' (' + relDay(dueDate, on) + ')'}</span>
+              {owed > 0 && lateFee > 0 && <span className="db-kpi-foot">Includes a {fmtMoney(lateFee, { cents: false })} late fee</span>}
             </div>
             <div className="db-card db-kpi">
               <span className="db-kpi-label">Rent</span>

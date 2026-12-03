@@ -149,6 +149,38 @@ await as(A, 'a@landlord.test', async () => {
   check('landlord sees the tenant note', n.length === 1 && n[0].internal === false)
 })
 
+console.log('late fees in the portal')
+{
+  // Grace 0 → rent is late after the 1st. Tenant One paid today, so after the 1st that payment was late.
+  const lateToday = new Date().getDate() > 1
+  await as(A, 'a@landlord.test', async () => { await db.exec(`update books set late_fee_mode = 'flat', late_fee_value = 5000, grace_days = 0 where id = 'bookA'`) })
+  await as(T, 'tenant1@test', async () => {
+    const h = (await rows('select late_fee, paid_this_month from portal_home()'))[0]
+    check('portal adds the flat late fee when rent came in after the grace period', Number(h.late_fee) === (lateToday ? 5000 : 0), JSON.stringify(h))
+  })
+  await as(A, 'a@landlord.test', async () => { await db.exec(`update books set late_fee_mode = 'percent', late_fee_value = 10 where id = 'bookA'`) })
+  await as(T, 'tenant1@test', async () => {
+    check('percent late fee is a share of rent', Number((await rows('select late_fee from portal_home()'))[0].late_fee) === (lateToday ? 11500 : 0))
+  })
+  await as(A, 'a@landlord.test', async () => { await db.exec(`update tenants set fees_waived = array[to_char(current_date, 'YYYY-MM')] where id = 't1'`) })
+  await as(T, 'tenant1@test', async () => {
+    check('a waived month has no fee', Number((await rows('select late_fee from portal_home()'))[0].late_fee) === 0)
+  })
+  await as(A, 'a@landlord.test', async () => {
+    await db.exec(`update books set late_fee_mode = 'none', grace_days = 5 where id = 'bookA'; update tenants set fees_waived = '{}' where id = 't1'`)
+    // A payment on Tenant One's unit but tagged to another tenant (e.g. a past tenant's deposit refund owed).
+    await db.exec(`insert into transactions (id, book_id, property_id, unit_id, tenant_id, date, kind, category_id, amount) values ('x9', 'bookA', 'pA', 'uA1', 't0', current_date, 'income', 'rent', 777)`)
+  })
+  await as(T, 'tenant1@test', async () => {
+    const pay = await rows(`select id from portal_payments('t1')`)
+    check('a payment tagged to another tenant stays out of this tenant’s history', !pay.some((x) => x.id === 'x9'), JSON.stringify(pay))
+    check('and out of their balance', Number((await rows('select paid_this_month from portal_home()'))[0].paid_this_month) === 115000)
+  })
+  await as(B, 'b@landlord.test', async () => {
+    check('B cannot tag a transaction to A’s tenant', !!(await fails(`insert into transactions (id, book_id, property_id, tenant_id, date, kind, category_id, amount) values ('xE2', 'bookB', 'pB', 't1', current_date, 'income', 'rent', 1)`)))
+  })
+}
+
 console.log('claim abuse')
 await as(X, 'tenant2@test', async () => {
   check('unconfirmed email cannot claim a tenancy', (await rows('select portal_claim() as n'))[0].n === 0)

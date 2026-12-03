@@ -27,6 +27,10 @@ export interface Tenant {
   notes: string
   /** True once the tenant has signed in to the portal (cloud only, read-only here). */
   portalLinked?: boolean
+  /** Date the deposit was settled after move-out (returned and/or kept, with an itemized list). */
+  depositSettledOn?: string
+  /** Months (YYYY-MM) whose late fee was waived. */
+  feesWaived?: string[]
   createdAt: number
 }
 
@@ -122,6 +126,8 @@ export interface Transaction {
   account: string
   /** The bank's original description, for rows that came in through bank import. */
   bankText?: string
+  /** Who it's from / for, when it matters (deposits, rent). Older rows leave it empty. */
+  tenantId?: string
   createdAt: number
   updatedAt: number
 }
@@ -133,8 +139,18 @@ export interface Settings {
   lastAccount?: string
   /** Days after the due day before unpaid rent shows as late. */
   graceDays: number
+  /** Charged when rent isn't paid in full by the end of the grace period. */
+  lateFee?: LateFee
+  /** Days after move-out you have to return the deposit (set by state law; 30 is common). */
+  depositReturnDays?: number
   /** Remembered choices from bank imports, keyed by kind + merchant. */
   bankRules?: BankRule[]
+}
+
+export interface LateFee {
+  mode: 'none' | 'flat' | 'percent'
+  /** Cents for flat; percent of the month's rent for percent (e.g. 5 = 5%). */
+  value: number
 }
 
 /** "Every time HOME DEPOT shows up as money out, it's Repairs at Maple" — or "skip it, that's personal". */
@@ -179,7 +195,7 @@ export function emptyDB(): DB {
     transactions: [],
     issues: [],
     reminders: [],
-    settings: { businessName: 'My Rentals', accounts: ['Checking', 'Credit card', 'Cash'], graceDays: 5 },
+    settings: { businessName: 'My Rentals', accounts: ['Checking', 'Credit card', 'Cash'], graceDays: 5, lateFee: { mode: 'none', value: 0 }, depositReturnDays: 30 },
   }
 }
 

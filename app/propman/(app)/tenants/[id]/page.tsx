@@ -4,13 +4,15 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useMemo } from 'react'
 import { ChevronLeft, Mail, MessageSquare, Pencil, Phone, Plus, Wrench } from 'lucide-react'
+import { DepositCard } from '../../../_components/DepositCard'
 import { TxList } from '../../../_components/TxList'
 import { useUI } from '../../../_components/ui'
 import { initials, tenantLabel } from '../../../_lib/agenda'
 import { daysBetween, fmtDate, monthKey, relDay, today } from '../../../_lib/dates'
 import { fmtMoney } from '../../../_lib/money'
 import { isCurrentTenant, rentLines } from '../../../_lib/reports'
-import { useDB, useHydrated } from '../../../_lib/store'
+import { setFeeWaived, useDB, useHydrated } from '../../../_lib/store'
+import { depositLedger } from '../../../_lib/deposits'
 import { useCloudStatus } from '../../../_lib/cloud'
 import type { Tenant } from '../../../_lib/types'
 import { ISSUE_STATUSES } from '../../../_lib/types'
@@ -19,7 +21,7 @@ export default function TenantDetailPage() {
   const { id } = useParams<{ id: string }>()
   const db = useDB()
   const hydrated = useHydrated()
-  const { openTenant, openTx, openIssue } = useUI()
+  const { openTenant, openTx, openIssue, toast } = useUI()
   const on = today()
   const tenant = db.tenants.find((t) => t.id === id)
 
@@ -29,6 +31,7 @@ export default function TenantDetailPage() {
     const name = tenant.name.trim().toLowerCase()
     return db.transactions.filter((t) => {
       if (t.kind !== 'income' || t.propertyId !== tenant.propertyId) return false
+      if (t.tenantId) return t.tenantId === tenant.id
       if (t.payee.trim().toLowerCase() === name) return true
       const inUnit = t.unitId === tenant.unitId || (!t.unitId && db.properties.find((p) => p.id === tenant.propertyId)?.units.length === 1)
       const inDates = (!tenant.leaseStart || t.date >= tenant.leaseStart) && (!tenant.moveOut || t.date <= tenant.moveOut)
@@ -53,7 +56,8 @@ export default function TenantDetailPage() {
   const unit = p?.units.find((u) => u.id === tenant.unitId)
   const current = isCurrentTenant(tenant, on)
   const leaseDays = tenant.leaseEnd ? daysBetween(on, tenant.leaseEnd) : null
-  const paidTotal = payments.reduce((a, t) => a + t.amount, 0)
+  // Money they actually paid: not deposits, and not deposit money you kept at move-out.
+  const paidTotal = payments.filter((t) => t.categoryId !== 'security_deposit' && !t.memo.startsWith('Kept from deposit')).reduce((a, t) => a + t.amount, 0)
   const tel = tenant.phone.replace(/[^\d+]/g, '')
 
   return (
@@ -89,8 +93,12 @@ export default function TenantDetailPage() {
         {current && line && (
           <div className="db-card db-kpi">
             <span className="db-kpi-label">This month</span>
-            <span className={'db-kpi-value db-num ' + (line.state === 'paid' ? 'db-income' : line.state === 'late' || line.state === 'partial' ? 'db-expense' : '')}>{line.state === 'paid' ? 'Paid' : fmtMoney(line.rent - line.paid, { cents: false })}</span>
+            <span className={'db-kpi-value db-num ' + (line.state === 'paid' ? 'db-income' : line.state === 'late' || line.state === 'partial' ? 'db-expense' : '')}>{line.state === 'paid' ? 'Paid' : fmtMoney(line.owed, { cents: false })}</span>
             <span className="db-kpi-foot">{line.state === 'paid' ? fmtMoney(line.paid, { cents: false }) + ' received' : line.state === 'upcoming' ? 'Due ' + relDay(line.due, on) : 'Owed since ' + fmtDate(line.due)}</span>
+            {line.fee > 0 && line.state !== 'paid' && (
+              <span className="db-kpi-foot">Includes {fmtMoney(line.fee, { cents: false })} late fee &middot; <button type="button" className="db-linkbtn" onClick={() => { setFeeWaived(tenant.id, line.due.slice(0, 7), true); toast('Late fee waived', { label: 'Undo', onClick: () => setFeeWaived(tenant.id, line.due.slice(0, 7), false) }) }}>Waive</button></span>
+            )}
+            {line.feeWaived && <span className="db-kpi-foot">Late fee waived &middot; <button type="button" className="db-linkbtn" onClick={() => setFeeWaived(tenant.id, line.due.slice(0, 7), false)}>Undo</button></span>}
           </div>
         )}
         <div className="db-card db-kpi">
@@ -100,7 +108,7 @@ export default function TenantDetailPage() {
         </div>
         <div className="db-card db-kpi">
           <span className="db-kpi-label">Deposit held</span>
-          <span className="db-kpi-value db-num">{fmtMoney(tenant.deposit ?? 0, { cents: false })}</span>
+          <span className="db-kpi-value db-num">{fmtMoney(depositLedger(db, tenant).held, { cents: false })}</span>
           <span className="db-kpi-foot">{fmtMoney(paidTotal, { cents: false })} paid all-time</span>
         </div>
       </div>
@@ -115,6 +123,7 @@ export default function TenantDetailPage() {
           </dl>
           <PortalInvite tenant={tenant} />
         </div>
+        <DepositCard tenant={tenant} />
         <div className="db-card db-card-pad">
           <div className="db-card-head">
             <h2 className="db-h2">Issues</h2>
@@ -137,7 +146,7 @@ export default function TenantDetailPage() {
       <div>
         <div className="db-card-head" style={{ marginBottom: 6 }}>
           <h2 className="db-h2">Payments</h2>
-          {current && <button type="button" className="db-btn db-btn-sm" onClick={() => openTx({ prefill: { kind: 'income', categoryId: 'rent', propertyId: tenant.propertyId, unitId: (p?.units.length ?? 0) > 1 ? tenant.unitId : undefined, amount: unit?.rent, payee: tenant.name } })}><Plus /> Record payment</button>}
+          {current && <button type="button" className="db-btn db-btn-sm" onClick={() => openTx({ prefill: { kind: 'income', categoryId: line && line.owed > 0 && line.paid >= line.rent ? 'late_fees' : 'rent', propertyId: tenant.propertyId, unitId: (p?.units.length ?? 0) > 1 ? tenant.unitId : undefined, amount: line && line.owed > 0 ? line.owed : unit?.rent, payee: tenant.name, tenantId: tenant.id } })}><Plus /> Record payment</button>}
         </div>
         {payments.length === 0 ? <div className="db-card db-card-pad db-faint">No payments recorded yet.</div> : <TxList txs={payments} properties={db.properties} showProperty={false} />}
       </div>
