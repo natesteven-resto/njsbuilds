@@ -384,13 +384,13 @@ export function addTransactions(rows: Omit<Transaction, 'id' | 'createdAt' | 'up
 }
 
 /** Move-out: book the deposit settlement and mark the tenant's deposit as settled. */
-export function settleDeposit(tenantId: string, date: string, rows: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>[]): Transaction[] {
+export function settleDeposit(tenantId: string, date: string, rows: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>[], statement?: string): Transaction[] {
   const now = Date.now()
   const txs = rows.map((t, i): Transaction => ({ ...t, id: uid(), createdAt: now + i, updatedAt: now + i }))
   set({
     ...db,
     transactions: [...db.transactions, ...txs],
-    tenants: db.tenants.map((t) => (t.id === tenantId ? { ...t, depositSettledOn: date } : t)),
+    tenants: db.tenants.map((t) => (t.id === tenantId ? { ...t, depositSettledOn: date, depositStatement: statement } : t)),
   })
   return txs
 }
@@ -401,7 +401,7 @@ export function unsettleDeposit(tenantId: string, txIds: string[]) {
   set({
     ...db,
     transactions: db.transactions.filter((t) => !gone.has(t.id)),
-    tenants: db.tenants.map((t) => (t.id === tenantId ? { ...t, depositSettledOn: undefined } : t)),
+    tenants: db.tenants.map((t) => (t.id === tenantId ? { ...t, depositSettledOn: undefined, depositStatement: undefined } : t)),
   })
 }
 

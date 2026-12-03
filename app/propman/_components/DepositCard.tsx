@@ -51,6 +51,7 @@ export function DepositCard({ tenant }: { tenant: Tenant }) {
   }
 
   const showLetter = () => {
+    if (tenant.depositStatement) { setLetter(tenant.depositStatement); return }
     setLetter(settlementLetter({ tenant, address: addressOf(db, tenant), landlord: db.settings.businessName, held: led.held + led.returned + led.kept, deductions: bookedDeductions(db, tenant), refund: led.returned, date: tenant.depositSettledOn ?? on }))
   }
 
@@ -122,9 +123,10 @@ function SettleSheet({ tenant, held, onClose, onDone }: { tenant: Tenant; held: 
     let left = held
     const covered = deductions.map((d) => { const a = Math.min(d.amount, left); left -= a; return { ...d, amount: a } }).filter((d) => d.amount > 0)
     const account = db.settings.lastAccount || db.settings.accounts[0] || ''
-    const txs = settleDeposit(tenant.id, date, settlementTransactions(tenant, date, covered, refund, account))
+    const letter = settlementLetter({ tenant, address: addressOf(db, tenant), landlord: db.settings.businessName, held, deductions, refund, date })
+    const txs = settleDeposit(tenant.id, date, settlementTransactions(tenant, date, covered, refund, account), letter)
     toast('Deposit settled', { label: 'Undo', onClick: () => unsettleDeposit(tenant.id, txs.map((t) => t.id)) })
-    onDone(settlementLetter({ tenant, address: addressOf(db, tenant), landlord: db.settings.businessName, held, deductions, refund, date }))
+    onDone(letter)
   }
 
   return (

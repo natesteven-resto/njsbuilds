@@ -95,6 +95,7 @@ create table public.tenants (
   move_out date,
   notes text not null default '',
   deposit_settled_on date,
+  deposit_statement text not null default '',  -- itemized statement as sent at settlement
   fees_waived text[] not null default '{}',   -- months (YYYY-MM) whose late fee was waived
   -- Set when the tenant signs in to the portal with this email (see portal_claim()).
   user_id uuid references auth.users(id) on delete set null,

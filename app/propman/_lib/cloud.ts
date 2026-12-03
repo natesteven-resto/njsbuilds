@@ -75,7 +75,7 @@ export function toRows(db: DB, bookId: string): Rows {
     tenants: db.tenants.map((t) => ({
       id: t.id, book_id: bookId, property_id: t.propertyId, unit_id: t.unitId, name: t.name, email: t.email, phone: t.phone,
       lease_start: n(t.leaseStart), lease_end: n(t.leaseEnd), due_day: t.dueDay, deposit: n(t.deposit), move_out: n(t.moveOut),
-      notes: t.notes, deposit_settled_on: n(t.depositSettledOn), fees_waived: t.feesWaived ?? [], created_at: iso(t.createdAt),
+      notes: t.notes, deposit_settled_on: n(t.depositSettledOn), deposit_statement: t.depositStatement ?? '', fees_waived: t.feesWaived ?? [], created_at: iso(t.createdAt),
     })),
     issues: db.issues.map((i) => ({
       id: i.id, book_id: bookId, property_id: i.propertyId, unit_id: n(i.unitId), tenant_id: n(i.tenantId), kind: i.kind, title: i.title,
@@ -128,7 +128,7 @@ export function fromRows(rows: Rows, book: BookRow, prev: DB): DB {
     id: t.id, propertyId: t.property_id as string, unitId: t.unit_id as string, name: t.name as string, email: t.email as string, phone: t.phone as string,
     leaseStart: d(t.lease_start), leaseEnd: d(t.lease_end), dueDay: t.due_day as number, deposit: t.deposit == null ? undefined : Number(t.deposit),
     moveOut: d(t.move_out), notes: t.notes as string, portalLinked: !!t.user_id,
-    depositSettledOn: d(t.deposit_settled_on), feesWaived: ((t.fees_waived as string[] | null) ?? []).length ? (t.fees_waived as string[]) : undefined, createdAt: ms(t.created_at),
+    depositSettledOn: d(t.deposit_settled_on), depositStatement: (t.deposit_statement as string | null) || undefined, feesWaived: ((t.fees_waived as string[] | null) ?? []).length ? (t.fees_waived as string[]) : undefined, createdAt: ms(t.created_at),
   }))
   const issues: Issue[] = rows.issues.map((i) => ({
     id: i.id, propertyId: i.property_id as string, unitId: (i.unit_id as string | null) ?? undefined, tenantId: (i.tenant_id as string | null) ?? undefined,

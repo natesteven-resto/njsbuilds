@@ -29,6 +29,8 @@ export interface Tenant {
   portalLinked?: boolean
   /** Date the deposit was settled after move-out (returned and/or kept, with an itemized list). */
   depositSettledOn?: string
+  /** The itemized statement written at settlement, kept as sent. */
+  depositStatement?: string
   /** Months (YYYY-MM) whose late fee was waived. */
   feesWaived?: string[]
   createdAt: number
