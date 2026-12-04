@@ -6,7 +6,7 @@ import { ArrowLeft, DoorOpen, Mail } from 'lucide-react'
 import { cloudConfigured, sendMagicLink } from '../_lib/cloud'
 
 const ERRORS: Record<string, string> = {
-  'link-expired': 'That sign-in link expired or was already used. Send a new one.',
+  'link-expired': 'That sign-in link expired or was already used. Send a new one and tap the newest email.',
   'missing-code': 'That sign-in link was incomplete. Send a new one.',
   'not-configured': 'Accounts aren’t set up yet.',
 }
@@ -46,7 +46,7 @@ export function SignIn({ who, error }: { who: 'landlord' | 'tenant'; error?: str
           <div style={{ display: 'grid', gap: 8 }}>
             <Mail className="db-brandc" />
             <div style={{ fontWeight: 650 }}>Check your email</div>
-            <div className="db-muted">We sent a sign-in link to <b style={{ color: 'var(--db-text)' }}>{email.trim()}</b>. Open it on this device to finish signing in.</div>
+            <div className="db-muted">We sent a sign-in link to <b style={{ color: 'var(--db-text)' }}>{email.trim()}</b>. Tap it on any device to finish signing in. Use the newest email if you asked more than once.</div>
             <button type="button" className="db-btn db-btn-ghost db-btn-sm" style={{ justifySelf: 'start', marginLeft: -10 }} onClick={() => setSent(false)}>Use a different email</button>
           </div>
         ) : (

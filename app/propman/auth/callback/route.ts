@@ -1,5 +1,11 @@
 /**
- * PropMan auth callback: exchanges the magic-link code for a session (PKCE), then lands inside /propman.
+ * PropMan auth callback, then lands inside /propman. Two kinds of link arrive here:
+ * - token_hash (our email template): verified on the server, so it works in any browser or device,
+ *   including Gmail's in-app browser on a phone.
+ * - code (PKCE link): only works in the browser that asked for it.
+ * - neither: the implicit-flow link we send (works on any device). Its session is in the #fragment,
+ *   which the server never sees; the browser keeps the fragment across this redirect, and
+ *   /propman/auth/finish reads it.
  * Tenants are linked to their tenancy here (portal_claim) so the portal works on first sign-in.
  */
 import { createServerClient } from '@supabase/ssr'
@@ -9,12 +15,19 @@ import { getPropManConfig, safePropManNext } from '@/lib/propman-config'
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
   const code = searchParams.get('code')
+  const tokenHash = searchParams.get('token_hash')
+  const type = searchParams.get('type')
   const next = safePropManNext(searchParams.get('next'))
   const loginPath = next.startsWith('/propman/portal') ? '/propman/portal/login' : '/propman/login'
   const cfg = getPropManConfig()
-  if (!code || !cfg) {
+  if (cfg && !code && !tokenHash) {
+    const url = new URL('/propman/auth/finish', request.url)
+    url.searchParams.set('next', next)
+    return NextResponse.redirect(url)
+  }
+  if (!cfg) {
     const url = new URL(loginPath, request.url)
-    url.searchParams.set('error', cfg ? 'missing-code' : 'not-configured')
+    url.searchParams.set('error', 'not-configured')
     return NextResponse.redirect(url)
   }
 
@@ -27,7 +40,9 @@ export async function GET(request: NextRequest) {
       },
     },
   })
-  const { error } = await supabase.auth.exchangeCodeForSession(code)
+  const { error } = tokenHash
+    ? await supabase.auth.verifyOtp({ token_hash: tokenHash, type: type === 'signup' || type === 'magiclink' ? type : 'email' })
+    : await supabase.auth.exchangeCodeForSession(code!)
   if (error) {
     const url = new URL(loginPath, request.url)
     url.searchParams.set('error', 'link-expired')

@@ -5,7 +5,7 @@
 // Row level security on the server is what actually protects the data; nothing here is trusted.
 
 import { createBrowserClient } from '@supabase/ssr'
-import type { SupabaseClient } from '@supabase/supabase-js'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { useSyncExternalStore } from 'react'
 import { getPropManConfig } from '@/lib/propman-config'
 import { applyFromCloud, enterCloud, getDB, leaveCloud, readCloudCache } from './store'
@@ -370,11 +370,17 @@ export async function signOut(): Promise<void> {
   setStatus({ state: 'signed-out' })
 }
 
-/** Email a sign-in link. `next` is where to land afterwards (inside /propman). */
+/**
+ * Email a sign-in link. `next` is where to land afterwards (inside /propman).
+ * Sent with the implicit flow, so the link carries the session itself and works in any browser
+ * (Gmail's in-app browser, another phone). The default PKCE link only works in the browser
+ * that asked for it. /propman/auth/finish picks the session up from the link.
+ */
 export async function sendMagicLink(email: string, next: string): Promise<string | null> {
-  const sb = getSupabase()
-  if (!sb) return 'Accounts aren’t set up yet.'
+  const cfg = getPropManConfig()
+  if (!cfg) return 'Accounts aren’t set up yet.'
+  const sender = createClient(cfg.url, cfg.anonKey, { auth: { flowType: 'implicit', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } })
   const redirect = window.location.origin + '/propman/auth/callback?next=' + encodeURIComponent(next)
-  const { error } = await sb.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: redirect, shouldCreateUser: true } })
+  const { error } = await sender.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: redirect, shouldCreateUser: true } })
   return error ? error.message : null
 }
