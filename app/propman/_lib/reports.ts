@@ -1,4 +1,5 @@
 import { CATEGORIES, SCHEDULE_E_LINES, categoryById, type Category } from './categories'
+import { depreciationFor } from './depreciation'
 import { addDays, inRange, monthKey, today, type DateRange } from './dates'
 import type { DB, Property, Tenant, Transaction, Unit } from './types'
 
@@ -159,6 +160,10 @@ export function buildScheduleE(db: DB, year: number): ScheduleEReport {
     if (!c.line || !c.pl) continue
     byLine.get(c.line)![ci] += t.amount
   }
+  // Line 18 isn't a transaction: it's worked out from the purchase and the improvements.
+  // If you typed in depreciation yourself for a property that year, yours is used instead.
+  const dep = byLine.get(18)!
+  columns.forEach((p, i) => { if (dep[i] === 0) dep[i] = depreciationFor(db, p, year).total })
   const lines = SCHEDULE_E_LINES.map((l) => {
     const cells = byLine.get(l.line)!
     return { line: l.line, label: l.label, cells, total: cells.reduce((a, b) => a + b, 0) }

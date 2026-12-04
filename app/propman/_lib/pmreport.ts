@@ -6,6 +6,7 @@
 
 import { strFromU8, unzipSync } from 'fflate'
 import { addDays } from './dates'
+import { currentTenant } from './reports'
 import type { ReadReportRequest, ReportLine, ReportProperty, ReportResult } from './pmreport-schema'
 import type { DB, Transaction } from './types'
 
@@ -86,6 +87,22 @@ export interface ReviewLine extends ReportLine {
 /** The account name for everything a manager pays or collects. "Managed by …" also keeps their bills off your 1099s. */
 export const managerAccount = (manager: string) => 'Managed by ' + (manager.trim() || 'property manager')
 
+const GENERIC_PAYEE = /^(rent|rents|rental income|rent income|income|tenant|tenants|resident|late fees?|pet fees?|other income|)$/i
+const TENANT_PAID = new Set(['rent', 'late_fees', 'pet_fees', 'app_fees', 'other_income'])
+
+/** For rent and tenant charges the report didn't name a tenant for: the tenant living in that unit on that date. */
+export function tenantFor(db: DB, l: { kind: string; categoryId: string; propertyId: string; unitId: string; date: string; payee: string }): { name: string; id: string } | null {
+  if (l.kind !== 'income' || !TENANT_PAID.has(l.categoryId) || !l.propertyId) return null
+  const p = db.properties.find((x) => x.id === l.propertyId)
+  const unitId = l.unitId || (p && p.units.length === 1 ? p.units[0].id : '')
+  if (!unitId) return null
+  const t = currentTenant(db.tenants, unitId, l.date) ?? currentTenant(db.tenants, unitId)
+  if (!t) return null
+  const named = l.payee.trim().toLowerCase()
+  if (!GENERIC_PAYEE.test(l.payee.trim()) && !t.name.toLowerCase().split(/\s+/).some((w) => w.length > 2 && named.includes(w))) return null
+  return { name: t.name, id: t.id }
+}
+
 export function toReview(result: ReportResult, db: DB): ReviewLine[] {
   const account = managerAccount(result.manager)
   const used = new Set<string>()
@@ -98,7 +115,8 @@ export function toReview(result: ReportResult, db: DB): ReviewLine[] {
         t.date >= addDays(date, -5) && t.date <= addDays(date, 5))
       .sort((a, b) => Number(b.account === account) - Number(a.account === account))[0]
     if (dup) used.add(dup.id)
-    return { ...l, date, key: String(i), cents, include: !dup && cents > 0, duplicateOf: dup }
+    const who = GENERIC_PAYEE.test(l.payee.trim()) ? tenantFor(db, { ...l, date }) : null
+    return { ...l, payee: who ? who.name : l.payee, date, key: String(i), cents, include: !dup && cents > 0, duplicateOf: dup }
   })
 }
 
@@ -115,21 +133,25 @@ export function checkTotals(result: ReportResult, lines: ReviewLine[]): ReportCh
   ]
 }
 
-export function toTransactions(result: ReportResult, lines: ReviewLine[], fileId?: string): Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>[] {
+export function toTransactions(result: ReportResult, lines: ReviewLine[], fileId?: string, db?: DB): Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>[] {
   const account = managerAccount(result.manager)
   const period = result.periodStart && result.periodEnd ? ' (' + result.manager + ' statement ' + result.periodStart + ' to ' + result.periodEnd + ')' : ' (' + result.manager + ' statement)'
-  return lines.filter((l) => l.include && l.propertyId && l.cents > 0).map((l) => ({
+  return lines.filter((l) => l.include && l.propertyId && l.cents > 0).map((l) => {
+    // Lines moved to a property added during review get their tenant here.
+    const who = db ? tenantFor(db, l) : null
+    return {
     date: l.date,
     propertyId: l.propertyId,
     unitId: l.unitId || undefined,
     kind: l.kind,
     categoryId: l.categoryId,
     amount: l.cents,
-    payee: l.payee,
+    payee: who && GENERIC_PAYEE.test(l.payee.trim()) ? who.name : l.payee,
+    tenantId: who?.id,
     memo: l.description + period,
     account,
     files: fileId ? [fileId] : undefined,
-  }))
+  }})
 }
 
 // ── File helpers ─────────────────────────────────────────────────

@@ -13,6 +13,22 @@ export interface StoredFile {
   size: number
   createdAt: number
   blob: Blob
+  /** True once a copy is in the cloud (signed-in landlords), so other devices can open it. */
+  uploaded?: boolean
+}
+
+// ── Cloud copy (set up by filesync.ts when signed in; files.ts stays free of Supabase) ──
+export interface RemoteFiles {
+  upload: (f: StoredFile) => Promise<boolean>
+  download: (id: string) => Promise<StoredFile | undefined>
+}
+let remote: RemoteFiles | null = null
+export function setRemoteFiles(r: RemoteFiles | null) { remote = r }
+
+/** Copy a file to the cloud and remember that it's there. */
+export async function uploadFile(f: StoredFile): Promise<void> {
+  if (!remote || f.uploaded) return
+  if (await remote.upload(f).catch(() => false)) await run('readwrite', (s) => s.put({ ...f, uploaded: true })).catch(() => {})
 }
 
 const DB_NAME = 'njs-propman-files'
@@ -82,6 +98,7 @@ export async function saveFile(file: File): Promise<{ ok: true; id: string } | {
   }
   try {
     await run('readwrite', (s) => s.put(rec))
+    void uploadFile(rec)
     return { ok: true, id: rec.id }
   } catch {
     return { ok: false, error: 'Couldn’t save ' + file.name + '. This device may be out of space.' }
@@ -89,7 +106,13 @@ export async function saveFile(file: File): Promise<{ ok: true; id: string } | {
 }
 
 export async function getFile(id: string): Promise<StoredFile | undefined> {
-  try { return await run('readonly', (s) => s.get(id) as IDBRequest<StoredFile | undefined>) } catch { return undefined }
+  let f: StoredFile | undefined
+  try { f = await run('readonly', (s) => s.get(id) as IDBRequest<StoredFile | undefined>) } catch { f = undefined }
+  if (f || !remote) return f
+  // Not on this device: fetch the cloud copy and keep it here.
+  const got = await remote.download(id).catch(() => undefined)
+  if (got) await run('readwrite', (s) => s.put({ ...got, uploaded: true })).catch(() => {})
+  return got
 }
 
 export async function allFiles(): Promise<StoredFile[]> {

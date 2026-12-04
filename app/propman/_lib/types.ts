@@ -106,6 +106,12 @@ export interface Property {
   /** Cents. */
   purchasePrice?: number
   purchaseDate?: string
+  /** Cents. The land's share of the price; land isn't depreciated. */
+  landValue?: number
+  /** Cents. Closing costs added to what's depreciated (title, recording, survey — not loan fees). */
+  closingCosts?: number
+  /** First day it was rented or ready to rent, if later than the purchase. Depreciation starts here. */
+  inServiceDate?: string
   /** Accent color used for chips, charts and cards. */
   color: string
   createdAt: number

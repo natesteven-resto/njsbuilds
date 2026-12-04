@@ -8,6 +8,7 @@ import { createBrowserClient } from '@supabase/ssr'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { useSyncExternalStore } from 'react'
 import { getPropManConfig } from '@/lib/propman-config'
+import { startFileSync, stopFileSync } from './filesync'
 import { applyFromCloud, enterCloud, getDB, leaveCloud, readCloudCache } from './store'
 import { emptyDB, type BankRule, type DB, type LateFee, type Issue, type IssueNote, type Loan, type Property, type Reminder, type Tenant, type Transaction, type Vendor, type Letter } from './types'
 
@@ -64,7 +65,8 @@ export function toRows(db: DB, bookId: string): Rows {
   return {
     properties: db.properties.map((p) => ({
       id: p.id, book_id: bookId, name: p.name, address: p.address, city: p.city, state: p.state, zip: p.zip, type: p.type,
-      color: p.color, purchase_price: n(p.purchasePrice), purchase_date: n(p.purchaseDate), archived: !!p.archived, created_at: iso(p.createdAt),
+      color: p.color, purchase_price: n(p.purchasePrice), purchase_date: n(p.purchaseDate),
+      land_value: n(p.landValue), closing_costs: n(p.closingCosts), in_service_date: n(p.inServiceDate), archived: !!p.archived, created_at: iso(p.createdAt),
     })),
     units: db.properties.flatMap((p) => p.units.map((u, i) => ({ id: u.id, book_id: bookId, property_id: p.id, label: u.label, rent: u.rent, sort: i }))),
     loans: db.loans.map((l) => ({
@@ -127,7 +129,9 @@ export function fromRows(rows: Rows, book: BookRow, prev: DB): DB {
   const properties: Property[] = rows.properties.map((p) => ({
     id: p.id, name: p.name as string, address: p.address as string, city: p.city as string, state: p.state as string, zip: p.zip as string,
     type: p.type as Property['type'], color: p.color as string, purchasePrice: (p.purchase_price as number | null) ?? undefined,
-    purchaseDate: d(p.purchase_date), archived: !!p.archived, createdAt: ms(p.created_at),
+    purchaseDate: d(p.purchase_date),
+    landValue: p.land_value == null ? undefined : Number(p.land_value), closingCosts: p.closing_costs == null ? undefined : Number(p.closing_costs),
+    inServiceDate: d(p.in_service_date), archived: !!p.archived, createdAt: ms(p.created_at),
     units: (units.get(p.id) ?? []).sort((a, b) => (a.sort as number) - (b.sort as number)).map((u) => ({ id: u.id, label: u.label as string, rent: Number(u.rent) })),
   }))
   const loans: Loan[] = rows.loans.map((l) => ({
@@ -335,6 +339,7 @@ export async function startCloud(): Promise<void> {
     if (cached) applyFromCloud(next)
     else enterCloud(user.id, next, onLocalChange)
     setStatus({ ...base, bookId, state: 'synced' })
+    startFileSync(sb, bookId)
   } catch (e) {
     setStatus({ ...base, bookId, state: 'error', error: (e as { message?: string })?.message ?? 'Could not load' })
   }
@@ -359,11 +364,13 @@ export async function createBooks(seed: DB | null): Promise<void> {
   enterCloud(status.userId, start, onLocalChange)
   setStatus({ ...status, bookId, state: 'saving' })
   await reconcile()
+  startFileSync(sb, bookId)
 }
 
 export async function signOut(): Promise<void> {
   const sb = getSupabase()
   await sb?.auth.signOut()
+  stopFileSync()
   lastRows = null
   bookId = ''
   leaveCloud()

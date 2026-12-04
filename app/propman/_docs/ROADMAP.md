@@ -50,7 +50,6 @@ Built; switches on once the PropMan Supabase project exists and its keys are set
 - Tenant page: portal status + Text / Email invite.
 
 Still to do in Phase 2:
-- Receipts and photos: the `attachments` table and private `propman` storage bucket are in the schema; UI not built.
 - Realtime instead of 60-second refresh.
 - Tenant-side photo upload on requests.
 
@@ -92,6 +91,19 @@ Still to do in Phase 2:
   oldest first so each month uses the new balance. A payment already in the books as split rows is a duplicate.
 - Today: "Next two weeks" shows upcoming mortgage payments; an FYI if one wasn't recorded a week after it was due.
 - Sync: `loans` table + `transactions.loan_id`.
+
+### Taxes: depreciation, tax packet, receipts in the cloud (built 2026-12-04)
+- **Depreciation** card on each property: price, purchase date, closing costs, land value (with a helper that
+  uses the county appraiser's land share) and the first-rented date. MACRS residential 27.5 years (commercial 39),
+  straight line, mid-month. Capital improvements are added automatically, each from its own date.
+  Feeds Schedule E line 18 (unless depreciation was typed in by hand for that property and year). `_lib/depreciation.ts`.
+  DB: `properties.land_value`, `closing_costs`, `in_service_date`.
+- **Tax packet** (`/propman/reports/tax`): totals, a "before you file" checklist (depreciation not set up, 1098s to
+  check, manager 1099-MISC, W-9s, 1099-NEC deadline, "Other" items), Schedule E, Form 4562 detail, mortgage
+  interest, 1099s, property managers. Print, or download a zip with the CSVs and a Receipts folder.
+- **Receipts and photos sync**: signed-in landlords' files are copied to the private `propman` bucket at
+  `<book>/<file id>/<name>`; another device fetches the copy the first time it opens one. `_lib/filesync.ts`.
+- Manager reports: rent lines name the tenant living in the unit when the statement doesn't.
 
 ### Phase 3: money in and out
 - **Banking**: bank CSV import and mortgage splits are done (above). Next: true-up interest to the Form 1098,

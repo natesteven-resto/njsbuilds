@@ -106,7 +106,7 @@ function Viewer({ ids, index, onIndex, onClose, onRemove }: { ids: string[]; ind
         {many && <button type="button" className="db-viewer-nav" style={{ left: 8 }} onClick={() => go(-1)} aria-label="Previous"><ChevronLeft /></button>}
         {v.state === 'loading' && <Loader2 className="db-spin" />}
         {v.state === 'missing' && (
-          <div className="db-viewer-msg">This file isn’t on this device. It was added on another phone or computer, or this browser’s data was cleared.</div>
+          <div className="db-viewer-msg">This file isn’t on this device and there’s no cloud copy. It was added on another phone or computer before you signed in there, or this browser’s data was cleared.</div>
         )}
         {v.state === 'ready' && (v.file.type.startsWith('image/')
           ? <img src={v.url} alt={name} />

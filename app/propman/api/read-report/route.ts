@@ -38,7 +38,7 @@ Properties: list every property the statement covers in properties, with its add
 
 Dates: use the date on the line. If a line has no date, use the last day of the statement period.
 
-Payee: the vendor for an expense, the tenant for rent and tenant charges, the management company for its own fees, and the owner for distributions.
+Payee: the vendor for an expense, the tenant's name for rent and tenant charges (as printed; leave it empty if the statement doesn't name the tenant, never write "Rent"), the management company for its own fees, and the owner for distributions.
 
 Confidence: high when the line says plainly what it is; medium when you judged between two categories; low when you are guessing. Fill in why for anything not high.
 

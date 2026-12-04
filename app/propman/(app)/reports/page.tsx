@@ -1,5 +1,7 @@
 'use client'
 
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { Download, Printer } from 'lucide-react'
 import { EmptyState } from '../../_components/EmptyState'
@@ -7,6 +9,7 @@ import { RangePicker, useRange } from '../../_components/RangePicker'
 import { downloadText, toCSV } from '../../_lib/csv'
 import { lastNMonths, monthLabel, rangeLabel, today } from '../../_lib/dates'
 import { fmtMoney } from '../../_lib/money'
+import { missingSetup } from '../../_lib/depreciation'
 import { buildPL, buildScheduleE, monthlySeries } from '../../_lib/reports'
 import { useDB, useHydrated } from '../../_lib/store'
 
@@ -21,7 +24,21 @@ function Cell({ cents, strong, tone }: { cents: number; strong?: boolean; tone?:
   )
 }
 
+function DepreciationNote({ year }: { year: number }) {
+  const db = useDB()
+  const missing = db.properties.filter((p) => !p.archived && missingSetup(p).length > 0)
+  if (!missing.length) return null
+  return (
+    <div className="db-help db-noprint" style={{ padding: '10px 16px 0', color: 'var(--db-brand)' }}>
+      Line 18 is missing for {missing.map((p, i) => (
+        <span key={p.id}>{i ? ', ' : ''}<Link href={'/propman/properties/' + p.id + '#depreciation'} style={{ color: 'inherit', textDecoration: 'underline' }}>{p.name}</Link></span>
+      ))}: add {missing.length === 1 ? 'its' : 'their'} {[...new Set(missing.flatMap(missingSetup))].join(', ')} to include it in {year}.
+    </div>
+  )
+}
+
 export default function ReportsPage() {
+  const router = useRouter()
   const db = useDB()
   const hydrated = useHydrated()
   const range = useRange('ytd')
@@ -88,6 +105,7 @@ export default function ReportsPage() {
           <button type="button" aria-pressed={tab === 'pl'} onClick={() => setTab('pl')}>P&amp;L by property</button>
           <button type="button" aria-pressed={tab === 'schedule_e'} onClick={() => setTab('schedule_e')}>Schedule E</button>
           <button type="button" aria-pressed={tab === 'monthly'} onClick={() => setTab('monthly')}>Monthly</button>
+          <button type="button" aria-pressed={false} onClick={() => router.push('/propman/reports/tax')}>Tax packet</button>
         </div>
       </div>
 
@@ -196,7 +214,8 @@ export default function ReportsPage() {
               </tbody>
             </table>
           </div>
-          <div className="db-help" style={{ padding: '10px 16px 14px' }}>Depreciation (line 18) is only included if you entered it. Capital improvements, mortgage principal and deposits are intentionally excluded &mdash; they are not Schedule E expenses.</div>
+          <DepreciationNote year={year} />
+          <div className="db-help" style={{ padding: '10px 16px 14px' }}>Line 18 is worked out from each property&rsquo;s purchase and its capital improvements (open a property to see the details). Capital improvements, mortgage principal and deposits aren&rsquo;t expenses here &mdash; improvements are written off through line 18 instead.</div>
         </div>
       )}
 

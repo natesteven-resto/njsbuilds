@@ -46,6 +46,9 @@ create table public.properties (
   color text not null default '#f0b429',
   purchase_price bigint,
   purchase_date date,
+  land_value bigint check (land_value >= 0),          -- for depreciation: land isn't depreciated
+  closing_costs bigint check (closing_costs >= 0),
+  in_service_date date,                               -- first rented, if later than purchase
   archived boolean not null default false,
   created_at timestamptz not null default now(),
   unique (id, book_id)

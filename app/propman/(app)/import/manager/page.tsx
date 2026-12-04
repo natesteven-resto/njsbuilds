@@ -12,7 +12,7 @@ import { saveFile } from '../../../_lib/files'
 import { fmtMoney } from '../../../_lib/money'
 import { checkTotals, prepareFile, readReport, reportProperties, toReview, toTransactions, type ReviewLine } from '../../../_lib/pmreport'
 import { REPORT_CATEGORIES, type ReportResult } from '../../../_lib/pmreport-schema'
-import { addTransactions, removeTransactions, useDB, useHydrated } from '../../../_lib/store'
+import { addTransactions, getDB, removeTransactions, useDB, useHydrated } from '../../../_lib/store'
 import type { DB, Property } from '../../../_lib/types'
 
 type Stage =
@@ -139,7 +139,7 @@ export default function ManagerReportPage() {
     setBusy(true)
     const saved = await saveFile(file).catch(() => null)
     const fileId = saved && saved.ok ? saved.id : undefined
-    const txs = addTransactions(toTransactions(result, lines, fileId))
+    const txs = addTransactions(toTransactions(result, lines, fileId, getDB()))
     setBusy(false)
     setStage({ at: 'done', ids: txs.map((t) => t.id), count: txs.length, manager: result.manager || 'property manager' })
   }
