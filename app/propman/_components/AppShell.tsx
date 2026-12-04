@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeftRight, BellRing, Building2, CalendarClock, ChartColumn, DoorOpen, HardHat, Landmark, Menu, Plus, Receipt, Settings, Sun, Users, Wallet, Wrench, type LucideIcon } from 'lucide-react'
 import { buildAgenda } from '../_lib/agenda'
@@ -56,6 +56,7 @@ interface ToastState { id: number; message: string; action?: { label: string; on
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
+  const router = useRouter()
   const db = useDB()
   const [sheet, setSheet] = useState<Sheet>(null)
   const [toast, setToast] = useState<ToastState | null>(null)
@@ -81,6 +82,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Accounts: load the signed-in landlord's books from the cloud (no-op when accounts aren't set up).
   useEffect(() => { void startCloud() }, [])
   const cloud = useCloudStatus()
+
+  // Once accounts are on, the landlord app is for signed-in landlords only. Signed-out visitors go to
+  // sign-in; a new account goes to Settings to set up its books; a tenant goes to their portal.
+  // (Accounts off, as in local dev without keys: works on this device as before.)
+  const away = cloud.state === 'signed-out' ? '/propman/login'
+    : cloud.state === 'tenant' ? '/propman/portal'
+    : cloud.state === 'no-books' && pathname !== '/propman/settings' ? '/propman/settings?welcome=1'
+    : null
+  const gated = away !== null || (cloud.state === 'checking' && !cloud.email)
+  useEffect(() => { if (away) router.replace(away) }, [away, router])
 
   // Deep links: ?demo=1 seeds the sample portfolio into empty books; ?new=1 opens the transaction sheet
   // (handy for a home-screen shortcut or the iPhone app's quick action).
@@ -123,6 +134,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (id === 'rent') setSheet({ type: 'tx', prefill: { kind: 'income', categoryId: 'rent' } })
     else if (id === 'expense') setSheet({ type: 'tx', prefill: { kind: 'expense' } })
     else setSheet({ type: id })
+  }
+
+  if (gated) {
+    return (
+      <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center' }}>
+        <span className="db-brand-mark" aria-label="Loading PropMan"><DoorOpen size={20} /></span>
+      </div>
+    )
   }
 
   return (

@@ -1,9 +1,9 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowLeft, DoorOpen, Mail } from 'lucide-react'
-import { cloudConfigured, sendMagicLink } from '../_lib/cloud'
+import { cloudConfigured, getSupabase, sendMagicLink } from '../_lib/cloud'
 
 const ERRORS: Record<string, string> = {
   'link-expired': 'That sign-in link expired or was already used. Send a new one and tap the newest email.',
@@ -18,6 +18,13 @@ export function SignIn({ who, error }: { who: 'landlord' | 'tenant'; error?: str
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(error ? ERRORS[error] ?? '' : '')
   const configured = cloudConfigured()
+
+  // Already signed in on this device: skip the form.
+  useEffect(() => {
+    void getSupabase()?.auth.getSession().then(({ data }) => {
+      if (data.session) window.location.replace(who === 'tenant' ? '/propman/portal' : '/propman')
+    })
+  }, [who])
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -64,7 +71,7 @@ export function SignIn({ who, error }: { who: 'landlord' | 'tenant'; error?: str
             <button type="submit" className="db-btn db-btn-primary" style={{ height: 44 }} disabled={busy}>{busy ? 'Sending…' : 'Email me a sign-in link'}</button>
           </form>
         )}
-        {who === 'landlord' && <Link href="/propman" className="db-btn db-btn-ghost db-btn-sm" style={{ justifySelf: 'start', marginLeft: -10 }}><ArrowLeft /> Back to PropMan</Link>}
+        {who === 'landlord' && !configured && <Link href="/propman" className="db-btn db-btn-ghost db-btn-sm" style={{ justifySelf: 'start', marginLeft: -10 }}><ArrowLeft /> Back to PropMan</Link>}
       </div>
     </div>
   )
