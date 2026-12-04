@@ -6,6 +6,7 @@ import { centsToInput, parseMoney } from '../_lib/money'
 import { addProperty, uid, updateProperty, useDB } from '../_lib/store'
 import { PROPERTY_COLORS, PROPERTY_TYPES, type Property, type PropertyType, type Unit } from '../_lib/types'
 import { Modal } from './Modal'
+import { formatZip, US_STATES } from '../_lib/format'
 
 interface UnitDraft { id: string; label: string; rent: string }
 
@@ -64,10 +65,14 @@ export function PropertyForm({ edit, onClose, onSaved }: { edit?: Property; onCl
           <label className="db-label" htmlFor="p-address">Street address</label>
           <input id="p-address" className="db-input" value={d.address} onChange={(e) => patch({ address: e.target.value })} placeholder="412 Maple St" autoComplete="off" />
         </div>
-        <div className="db-grid2" style={{ gridTemplateColumns: '2fr 1fr 1fr' }}>
+        <div className="db-grid2" style={{ gridTemplateColumns: '2fr 1.5fr 1fr' }}>
           <div className="db-field"><label className="db-label" htmlFor="p-city">City</label><input id="p-city" className="db-input" value={d.city} onChange={(e) => patch({ city: e.target.value })} /></div>
-          <div className="db-field"><label className="db-label" htmlFor="p-state">State</label><input id="p-state" className="db-input" value={d.state} maxLength={2} onChange={(e) => patch({ state: e.target.value })} /></div>
-          <div className="db-field"><label className="db-label" htmlFor="p-zip">ZIP</label><input id="p-zip" className="db-input db-num" inputMode="numeric" value={d.zip} onChange={(e) => patch({ zip: e.target.value })} /></div>
+          <div className="db-field"><label className="db-label" htmlFor="p-state">State</label><select id="p-state" className="db-select" value={d.state.trim().toUpperCase()} onChange={(e) => patch({ state: e.target.value })}>
+            <option value="">Pick…</option>
+            {d.state.trim() && !US_STATES.some((st) => st.code === d.state.trim().toUpperCase()) && <option value={d.state.trim().toUpperCase()}>{d.state}</option>}
+            {US_STATES.map((st) => <option key={st.code} value={st.code}>{st.name}</option>)}
+          </select></div>
+          <div className="db-field"><label className="db-label" htmlFor="p-zip">ZIP</label><input id="p-zip" className="db-input db-num" inputMode="numeric" value={d.zip} onChange={(e) => patch({ zip: formatZip(e.target.value) })} autoComplete="off" /></div>
         </div>
         <div className="db-grid2">
           <div className="db-field">

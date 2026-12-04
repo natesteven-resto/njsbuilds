@@ -26,6 +26,7 @@ export const CATEGORIES: Category[] = [
   { id: 'other_income', name: 'Other income', kind: 'income', line: 3, pl: true, hint: 'Laundry, parking, storage, utility reimbursements' },
   { id: 'security_deposit', name: 'Security deposit received', kind: 'income', pl: false, hint: 'Tenant money held — not income' },
   { id: 'owner_contribution', name: 'Owner contribution', kind: 'income', pl: false, hint: 'Cash you put in — not income' },
+  { id: 'manager_payout', name: 'Payout from property manager', kind: 'income', pl: false, hint: 'Your manager’s deposit to your bank — the rent and bills are already on their statement' },
 
   // ── Expenses (Schedule E lines 5–19) ───────────────────
   { id: 'advertising', name: 'Advertising', kind: 'expense', line: 5, pl: true, hint: 'Listings, signs, photos' },
@@ -53,6 +54,8 @@ export const CATEGORIES: Category[] = [
   { id: 'deposit_return', name: 'Security deposit returned', kind: 'expense', pl: false },
   { id: 'deposit_applied', name: 'Deposit kept', kind: 'expense', pl: false, hint: 'Deposit money you kept; the matching income is booked separately' },
   { id: 'owner_draw', name: 'Owner draw', kind: 'expense', pl: false, hint: 'Cash you took out — not an expense' },
+  { id: 'owner_distribution', name: 'Paid out to you by manager', kind: 'expense', pl: false, hint: 'What your property manager sent you — not an expense' },
+  { id: 'manager_reserve', name: 'Held by manager (reserve)', kind: 'expense', pl: false, hint: 'Money your manager keeps on hand for repairs — still yours, not an expense' },
 ]
 
 export const SCHEDULE_E_LINES: { line: number; label: string }[] = [

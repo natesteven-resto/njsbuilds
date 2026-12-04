@@ -10,6 +10,7 @@ import type { LateFee } from '../../_lib/types'
 import { today } from '../../_lib/dates'
 import { allFiles, clearFiles, filesForBackup, fmtSize, restoreBackupFiles, type BackupFile } from '../../_lib/files'
 import { exportJSON, importJSON, loadSample, resetDB, updateSettings, usedFileIds, useDB, useHydrated } from '../../_lib/store'
+import { phoneInput } from '../../_lib/format'
 
 export default function SettingsPage() {
   const db = useDB()
@@ -100,7 +101,7 @@ export default function SettingsPage() {
         </div>
         <div className="db-field">
           <label className="db-label" htmlFor="s-phone">Your phone</label>
-          <input id="s-phone" className="db-input" type="tel" style={{ maxWidth: 240 }} value={db.settings.contactPhone ?? ''} onChange={(e) => updateSettings({ contactPhone: e.target.value })} placeholder="(316) 555-0100" />
+          <input id="s-phone" className="db-input" type="tel" style={{ maxWidth: 240 }} value={db.settings.contactPhone ?? ''} onChange={(e) => updateSettings({ contactPhone: phoneInput(db.settings.contactPhone ?? '', e.target.value) })} placeholder="(316) 555-0100" />
         </div>
         <div className="db-field">
           <label className="db-label" htmlFor="s-payhow">How tenants pay rent</label>

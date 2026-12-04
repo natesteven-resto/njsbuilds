@@ -6,6 +6,7 @@ import { addVendor, deleteVendor, restoreVendor, updateVendor, useDB } from '../
 import { VENDOR_TRADES, type Vendor } from '../_lib/types'
 import { Modal } from './Modal'
 import { useUI } from './ui'
+import { phoneInput } from '../_lib/format'
 
 export type VendorPrefill = Partial<Omit<Vendor, 'id' | 'createdAt'>>
 
@@ -71,7 +72,7 @@ export function VendorForm({ edit, prefill, onClose, onSaved, onDeleted }: { edi
         <div className="db-grid2 db-stack">
           <div className="db-field">
             <label className="db-label" htmlFor="v-phone">Phone</label>
-            <input id="v-phone" className="db-input" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="off" />
+            <input id="v-phone" className="db-input" type="tel" value={phone} onChange={(e) => setPhone(phoneInput(phone, e.target.value))} placeholder="(316) 555-0100" autoComplete="off" />
           </div>
           <div className="db-field">
             <label className="db-label" htmlFor="v-email">Email</label>

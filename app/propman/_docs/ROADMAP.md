@@ -143,3 +143,11 @@ Still to do in Phase 2:
 - Shortcuts: Today "Send reminder" on late rent and "Offer renewal" on ending leases; "Entry notice" on repairs.
 - Settings: your phone and how tenants pay, added to letters.
 - Later: formal state-specific notices (pay-or-quit), e-signature for renewals.
+
+- **Books → Manager reports** (`/propman/import/manager`). Upload a property manager's owner statement (PDF, photo,
+  Excel, CSV, Word, email/HTML). `/propman/api/read-report` (signed-in landlords with books only) sends it to Claude
+  (claude-opus-5-5, structured output, server-side refusal fallback) with the owner's properties; the answer comes back
+  as coded lines. Review screen checks our totals against the report's, flags lines already in the books, and books
+  the rest under the account "Managed by <manager>" (kept off the owner's 1099s) with the report attached.
+  Uses the site's existing ANTHROPIC_API_KEY (Vercel, Production).
+- **Forms**: phone numbers format as you type ((316) 555-0100); properties pick their state from a list; ZIPs format.

@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Check, CircleHelp, FileUp, Landmark, RotateCcw, SlidersHorizontal, Undo2 } from 'lucide-react'
+import { ArrowLeft, Check, CircleHelp, FileText, FileUp, Landmark, RotateCcw, SlidersHorizontal, Undo2 } from 'lucide-react'
 import { EmptyState } from '../../_components/EmptyState'
 import { useUI } from '../../_components/ui'
 import { guessColumns, LOAN_CATEGORY, parseCSV, readLines, ruleKey, suggest, type BankLine, type ColumnMap, type MatchSource, type Suggestion } from '../../_lib/bank'
@@ -197,6 +197,14 @@ export default function ImportPage() {
           {error && <div className="db-error" role="alert">{error}</div>}
           <p className="db-faint" style={{ fontSize: 13, margin: 0 }}>The file is read right here on your device. Only the transactions you add are saved.</p>
         </div>
+
+        <Link href="/propman/import/manager" className="db-card db-card-pad db-li" style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+          <FileText size={20} className="db-brandc" style={{ flex: 'none' }} />
+          <span className="db-li-main">
+            <span className="db-li-title" style={{ display: 'block' }}>Got a statement from a property manager?</span>
+            <span className="db-li-sub" style={{ display: 'block' }}>Drop in their monthly report (PDF, photo, Excel) and PropMan books every line for you.</span>
+          </span>
+        </Link>
 
         <div className="db-card db-card-pad" style={{ display: 'grid', gap: 8 }}>
           <b style={{ display: 'flex', alignItems: 'center', gap: 8 }}><CircleHelp size={17} className="db-brandc" /> Where do I get the file?</b>

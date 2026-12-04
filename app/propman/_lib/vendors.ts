@@ -14,7 +14,10 @@ export function threshold1099(year: number): number {
 export const isCardAccount = (account: string) => /card|credit|visa|amex|mastercard|discover|paypal|venmo/i.test(account)
 
 /** Categories that are never "paying a vendor for work". */
-const NOT_SERVICE = new Set(['mortgage_interest', 'mortgage_principal', 'taxes', 'insurance', 'security_deposit', 'deposit_return', 'deposit_applied', 'owner_draw', 'owner_contribution'])
+/** Paid by a property manager out of your rents: the manager files the 1099, not you. Accounts are named "Managed by …". */
+export const isManagerAccount = (account: string) => /^managed by /i.test(account.trim())
+
+const NOT_SERVICE = new Set(['owner_distribution', 'manager_reserve', 'manager_payout', 'mortgage_interest', 'mortgage_principal', 'taxes', 'insurance', 'security_deposit', 'deposit_return', 'deposit_applied', 'owner_draw', 'owner_contribution'])
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ')
 
@@ -53,7 +56,7 @@ export function vendorYear(db: DB, v: Vendor, year: number, payments = vendorPay
   for (const t of payments) {
     if (!t.date.startsWith(String(year))) continue
     paid += t.amount
-    if (!isCardAccount(t.account)) reportable += t.amount
+    if (!isCardAccount(t.account) && !isManagerAccount(t.account)) reportable += t.amount
   }
   return { year, paid, reportable, needs1099: !v.no1099 && reportable >= threshold1099(year) }
 }

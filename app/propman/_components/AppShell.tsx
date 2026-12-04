@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeftRight, BellRing, Building2, CalendarClock, ChartColumn, DoorOpen, HardHat, Landmark, Menu, Plus, Receipt, Settings, Sun, Users, Wallet, Wrench, type LucideIcon } from 'lucide-react'
+import { ArrowLeftRight, FileText, BellRing, Building2, CalendarClock, ChartColumn, DoorOpen, HardHat, Landmark, Menu, Plus, Receipt, Settings, Sun, Users, Wallet, Wrench, type LucideIcon } from 'lucide-react'
 import { buildAgenda } from '../_lib/agenda'
 import { startCloud, useCloudStatus } from '../_lib/cloud'
 import { loadSampleIfEmpty, useDB } from '../_lib/store'
@@ -29,7 +29,8 @@ const NAV_MAIN: NavItem[] = [
 const NAV_BOOKS: NavItem[] = [
   { href: '/propman/books', label: 'Overview', icon: Wallet },
   { href: '/propman/transactions', label: 'Transactions', icon: ArrowLeftRight },
-  { href: '/propman/import', label: 'Bank import', icon: Landmark },
+  { href: '/propman/import', label: 'Bank import', icon: Landmark, exact: true },
+  { href: '/propman/import/manager', label: 'Manager reports', icon: FileText },
   { href: '/propman/reports', label: 'Reports', icon: ChartColumn },
 ]
 const NAV_SETTINGS: NavItem = { href: '/propman/settings', label: 'Settings', icon: Settings }

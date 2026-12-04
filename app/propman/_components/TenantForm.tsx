@@ -8,6 +8,7 @@ import { addTenant, deleteTenant, updateProperty, updateTenant, useDB } from '..
 import type { Tenant } from '../_lib/types'
 import { Modal } from './Modal'
 import { useUI, type TenantPrefill } from './ui'
+import { phoneInput } from '../_lib/format'
 
 interface Draft {
   name: string; email: string; phone: string; propertyId: string; unitId: string
@@ -85,7 +86,7 @@ export function TenantForm({ edit, prefill, onClose }: { edit?: Tenant; prefill?
           <input id="t-name" data-autofocus className="db-input" value={d.name} onChange={(e) => patch({ name: e.target.value })} placeholder="Jordan Smith" autoComplete="off" />
         </div>
         <div className="db-grid2 db-stack">
-          <div className="db-field"><label className="db-label" htmlFor="t-phone">Phone</label><input id="t-phone" className="db-input" type="tel" value={d.phone} onChange={(e) => patch({ phone: e.target.value })} autoComplete="off" /></div>
+          <div className="db-field"><label className="db-label" htmlFor="t-phone">Phone</label><input id="t-phone" className="db-input" type="tel" value={d.phone} onChange={(e) => patch({ phone: phoneInput(d.phone, e.target.value) })} placeholder="(316) 555-0100" autoComplete="off" /></div>
           <div className="db-field"><label className="db-label" htmlFor="t-email">Email</label><input id="t-email" className="db-input" type="email" value={d.email} onChange={(e) => patch({ email: e.target.value })} autoComplete="off" /></div>
         </div>
 
