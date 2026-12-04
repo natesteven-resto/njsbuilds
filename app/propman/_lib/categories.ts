@@ -14,6 +14,8 @@ export interface Category {
   line?: number
   /** Included in profit & loss. false = balance-sheet / cash-only item. */
   pl: boolean
+  /** Money moving between you and the property (draws, contributions, manager payouts). Not counted in cash flow. */
+  transfer?: boolean
   hint?: string
 }
 
@@ -25,8 +27,8 @@ export const CATEGORIES: Category[] = [
   { id: 'app_fees', name: 'Application fees', kind: 'income', line: 3, pl: true },
   { id: 'other_income', name: 'Other income', kind: 'income', line: 3, pl: true, hint: 'Laundry, parking, storage, utility reimbursements' },
   { id: 'security_deposit', name: 'Security deposit received', kind: 'income', pl: false, hint: 'Tenant money held — not income' },
-  { id: 'owner_contribution', name: 'Owner contribution', kind: 'income', pl: false, hint: 'Cash you put in — not income' },
-  { id: 'manager_payout', name: 'Payout from property manager', kind: 'income', pl: false, hint: 'Your manager’s deposit to your bank — the rent and bills are already on their statement' },
+  { id: 'owner_contribution', name: 'Owner contribution', kind: 'income', pl: false, transfer: true, hint: 'Cash you put in — not income' },
+  { id: 'manager_payout', name: 'Payout from property manager', kind: 'income', pl: false, transfer: true, hint: 'Your manager’s deposit to your bank — the rent and bills are already on their statement' },
 
   // ── Expenses (Schedule E lines 5–19) ───────────────────
   { id: 'advertising', name: 'Advertising', kind: 'expense', line: 5, pl: true, hint: 'Listings, signs, photos' },
@@ -53,9 +55,9 @@ export const CATEGORIES: Category[] = [
   { id: 'mortgage_principal', name: 'Mortgage principal', kind: 'expense', pl: false, hint: 'Loan paydown — not deductible' },
   { id: 'deposit_return', name: 'Security deposit returned', kind: 'expense', pl: false },
   { id: 'deposit_applied', name: 'Deposit kept', kind: 'expense', pl: false, hint: 'Deposit money you kept; the matching income is booked separately' },
-  { id: 'owner_draw', name: 'Owner draw', kind: 'expense', pl: false, hint: 'Cash you took out — not an expense' },
-  { id: 'owner_distribution', name: 'Paid out to you by manager', kind: 'expense', pl: false, hint: 'What your property manager sent you — not an expense' },
-  { id: 'manager_reserve', name: 'Held by manager (reserve)', kind: 'expense', pl: false, hint: 'Money your manager keeps on hand for repairs — still yours, not an expense' },
+  { id: 'owner_draw', name: 'Owner draw', kind: 'expense', pl: false, transfer: true, hint: 'Cash you took out — not an expense' },
+  { id: 'owner_distribution', name: 'Paid out to you by manager', kind: 'expense', pl: false, transfer: true, hint: 'What your property manager sent you — not an expense' },
+  { id: 'manager_reserve', name: 'Held by manager (reserve)', kind: 'expense', pl: false, transfer: true, hint: 'Money your manager keeps on hand for repairs — still yours, not an expense' },
 ]
 
 export const SCHEDULE_E_LINES: { line: number; label: string }[] = [

@@ -57,6 +57,10 @@ export default function ReportsPage() {
       for (const r of pl.belowRows) rows.push([r.category.name, ...r.cells.map((c) => dollars(r.category.kind === 'income' ? c : -c)), dollars(r.category.kind === 'income' ? r.total : -r.total)])
       rows.push(['Cash flow', ...pl.cashflow.map(dollars), dollars(pl.grand.cashflow)])
     }
+    if (pl.transferRows.length) {
+      rows.push(['MONEY MOVED BETWEEN YOU AND THE PROPERTY'])
+      for (const r of pl.transferRows) rows.push([r.category.name, ...r.cells.map(dollars), dollars(r.total)])
+    }
     downloadText('propman-pl-by-property.csv', toCSV(rows), 'text/csv')
   }
 
@@ -135,6 +139,14 @@ export default function ReportsPage() {
                         return <tr key={r.category.id}><td className="sticky-col db-muted">{r.category.name}</td>{r.cells.map((c, i) => <Cell key={i} cents={sign * c} />)}<Cell cents={sign * r.total} strong /></tr>
                       })}
                       <tr className="db-total"><td className="sticky-col">Cash flow</td>{pl.cashflow.map((c, i) => <Cell key={i} cents={c} strong tone="noi" />)}<Cell cents={pl.grand.cashflow} strong tone="noi" /></tr>
+                    </>
+                  )}
+                  {pl.transferRows.length > 0 && (
+                    <>
+                      <tr className="db-section"><td className="sticky-col" colSpan={pl.columns.length + 2}>Money moved between you and the property (not counted above)</td></tr>
+                      {pl.transferRows.map((r) => (
+                        <tr key={r.category.id}><td className="sticky-col db-muted">{r.category.name}</td>{r.cells.map((c, i) => <Cell key={i} cents={c} />)}<Cell cents={r.total} strong /></tr>
+                      ))}
                     </>
                   )}
                 </tbody>

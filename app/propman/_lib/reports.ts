@@ -12,7 +12,7 @@ export interface Totals {
   expense: number
   /** Net operating income = P&L income − P&L expenses. */
   noi: number
-  /** Everything, including principal, capex, deposits. */
+  /** What the property made after principal, capex and deposits. Money moved to or from you (transfers) isn't counted. */
   cashflow: number
 }
 
@@ -20,6 +20,7 @@ export function totals(txs: Transaction[]): Totals {
   let income = 0, expense = 0, cashIn = 0, cashOut = 0
   for (const t of txs) {
     const c = categoryById(t.categoryId)
+    if (c.transfer) continue
     if (t.kind === 'income') {
       cashIn += t.amount
       if (c.pl) income += t.amount
@@ -66,6 +67,8 @@ export interface PLReport {
   expenseRows: PLRow[]
   /** Cash-only rows (not in NOI) shown below the line. */
   belowRows: PLRow[]
+  /** Money moved between you and the property (payouts, draws, contributions). Shown after cash flow, not in it. */
+  transferRows: PLRow[]
   incomeTotals: number[]
   expenseTotals: number[]
   noi: number[]
@@ -94,10 +97,12 @@ export function buildPL(db: DB, range: DateRange, propertyIds?: string[]): PLRep
   const incomeRows: PLRow[] = []
   const expenseRows: PLRow[] = []
   const belowRows: PLRow[] = []
+  const transferRows: PLRow[] = []
   for (const c of CATEGORIES) {
     const row = mk(c)
     if (!row) continue
-    if (!c.pl) belowRows.push(row)
+    if (c.transfer) transferRows.push(row)
+    else if (!c.pl) belowRows.push(row)
     else if (c.kind === 'income') incomeRows.push(row)
     else expenseRows.push(row)
   }
@@ -116,7 +121,7 @@ export function buildPL(db: DB, range: DateRange, propertyIds?: string[]): PLRep
   }
   const sum = (a: number[]) => a.reduce((x, y) => x + y, 0)
   return {
-    columns, incomeRows, expenseRows, belowRows, incomeTotals, expenseTotals, noi, cashflow,
+    columns, incomeRows, expenseRows, belowRows, transferRows, incomeTotals, expenseTotals, noi, cashflow,
     grand: { income: sum(incomeTotals), expense: sum(expenseTotals), noi: sum(noi), cashflow: sum(cashflow) },
   }
 }
