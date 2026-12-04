@@ -382,5 +382,8 @@ export async function sendMagicLink(email: string, next: string): Promise<string
   const sender = createClient(cfg.url, cfg.anonKey, { auth: { flowType: 'implicit', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } })
   const redirect = window.location.origin + '/propman/auth/callback?next=' + encodeURIComponent(next)
   const { error } = await sender.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: redirect, shouldCreateUser: true } })
-  return error ? error.message : null
+  if (!error) return null
+  if (/rate limit|too many/i.test(error.message)) return 'Too many sign-in emails in the last hour. Use the newest one you already got, or try again in about an hour.'
+  if (/security purposes|after \d+ seconds/i.test(error.message)) return 'Just sent one. Check your email, or wait a minute before asking again.'
+  return error.message
 }
