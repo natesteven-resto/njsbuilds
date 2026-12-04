@@ -370,6 +370,28 @@ export async function signOut(): Promise<void> {
   setStatus({ state: 'signed-out' })
 }
 
+/** Landlord sign-in with email and password. */
+export async function signInWithPassword(email: string, password: string): Promise<string | null> {
+  const sb = getSupabase()
+  if (!sb) return 'Accounts aren’t set up yet.'
+  const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password })
+  if (!error) return null
+  if (/invalid login credentials/i.test(error.message)) return 'That email and password don’t match. If you haven’t set a password yet, use “Email me a link”.'
+  if (/rate limit|too many/i.test(error.message)) return 'Too many tries. Wait a few minutes and try again.'
+  return error.message
+}
+
+/** Set or change the signed-in user's password. */
+export async function setPassword(password: string): Promise<string | null> {
+  const sb = getSupabase()
+  if (!sb) return 'Accounts aren’t set up yet.'
+  const { error } = await sb.auth.updateUser({ password })
+  if (!error) return null
+  if (/should be different/i.test(error.message)) return 'That’s already your password.'
+  if (/at least|weak|short/i.test(error.message)) return 'Pick a longer password (at least 8 characters).'
+  return error.message
+}
+
 /**
  * Email a sign-in link. `next` is where to land afterwards (inside /propman).
  * Sent with the implicit flow, so the link carries the session itself and works in any browser

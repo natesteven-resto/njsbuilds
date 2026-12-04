@@ -2,8 +2,8 @@
 
 import Link from 'next/link'
 import { useState } from 'react'
-import { Cloud, CloudOff, LogIn, LogOut, RefreshCw, UploadCloud } from 'lucide-react'
-import { createBooks, reconcile, signOut, useCloudStatus } from '../_lib/cloud'
+import { Check, Cloud, CloudOff, KeyRound, LogIn, LogOut, RefreshCw, UploadCloud } from 'lucide-react'
+import { createBooks, reconcile, setPassword, signOut, useCloudStatus } from '../_lib/cloud'
 import { readLocalBooks } from '../_lib/store'
 
 export function AccountCard() {
@@ -53,6 +53,7 @@ export function AccountCard() {
             {cloud.state === 'error' && <button type="button" className="db-btn db-btn-primary" disabled={busy} onClick={() => run(reconcile)}><RefreshCw /> Try again</button>}
             <button type="button" className="db-btn db-btn-ghost" disabled={busy} onClick={() => run(signOut)}><LogOut /> Sign out</button>
           </div>
+          <PasswordForm />
           <div className="db-help">Tenants sign in at <b>{typeof window !== 'undefined' ? window.location.host : ''}/propman/portal</b> with the email on their tenant record.</div>
         </>
       )}
@@ -60,5 +61,43 @@ export function AccountCard() {
         <div className="db-sub">You&rsquo;re signed in as a tenant. <Link href="/propman/portal" style={{ color: 'var(--db-brand)' }}>Open your portal</Link></div>
       )}
     </div>
+  )
+}
+
+/** Set or change the landlord's password, so they can sign in on any device without an emailed link. */
+function PasswordForm() {
+  const [open, setOpen] = useState(false)
+  const [pw, setPw] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const [done, setDone] = useState(false)
+
+  if (!open) {
+    return (
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <button type="button" className="db-btn db-btn-sm" onClick={() => { setOpen(true); setDone(false) }}><KeyRound /> Set a password</button>
+        {done && <span className="db-help" style={{ color: 'var(--db-income)' }}><Check size={13} style={{ verticalAlign: -2 }} /> Password saved. Sign in with it on any device.</span>}
+      </div>
+    )
+  }
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (pw.length < 8) { setMsg('Use at least 8 characters.'); return }
+    setBusy(true)
+    const err = await setPassword(pw)
+    setBusy(false)
+    if (err) { setMsg(err); return }
+    setPw(''); setMsg(''); setOpen(false); setDone(true)
+  }
+  return (
+    <form className="db-form" onSubmit={save} style={{ gap: 8 }}>
+      <label className="db-label" htmlFor="acct-pw">New password</label>
+      <input id="acct-pw" className="db-input" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} style={{ maxWidth: 320 }} data-autofocus />
+      {msg && <div className="db-error" role="alert">{msg}</div>}
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button type="submit" className="db-btn db-btn-primary db-btn-sm" disabled={busy}>{busy ? 'Saving…' : 'Save password'}</button>
+        <button type="button" className="db-btn db-btn-ghost db-btn-sm" onClick={() => { setOpen(false); setPw(''); setMsg('') }}>Cancel</button>
+      </div>
+    </form>
   )
 }

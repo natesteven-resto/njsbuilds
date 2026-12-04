@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, DoorOpen, Mail } from 'lucide-react'
-import { cloudConfigured, getSupabase, sendMagicLink } from '../_lib/cloud'
+import { cloudConfigured, getSupabase, sendMagicLink, signInWithPassword } from '../_lib/cloud'
 
 const ERRORS: Record<string, string> = {
   'link-expired': 'That sign-in link expired or was already used. Send a new one and tap the newest email.',
@@ -11,9 +11,11 @@ const ERRORS: Record<string, string> = {
   'not-configured': 'Accounts aren’t set up yet.',
 }
 
-/** Magic-link sign-in. `who` only changes the wording and where you land. */
+/** Landlords sign in with email + password (or an emailed link as a fallback); tenants by emailed link. */
 export function SignIn({ who, error }: { who: 'landlord' | 'tenant'; error?: string }) {
   const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [useLink, setUseLink] = useState(who === 'tenant')
   const [sent, setSent] = useState(false)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(error ? ERRORS[error] ?? '' : '')
@@ -31,6 +33,12 @@ export function SignIn({ who, error }: { who: 'landlord' | 'tenant'; error?: str
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) { setMsg('Enter a valid email address.'); return }
     setBusy(true)
     setMsg('')
+    if (!useLink) {
+      if (!password) { setBusy(false); setMsg('Enter your password.'); return }
+      const err = await signInWithPassword(email, password)
+      if (err) { setBusy(false); setMsg(err) } else window.location.replace('/propman')
+      return
+    }
     const err = await sendMagicLink(email, who === 'tenant' ? '/propman/portal' : '/propman/settings?welcome=1')
     setBusy(false)
     if (err) setMsg(err)
@@ -61,14 +69,27 @@ export function SignIn({ who, error }: { who: 'landlord' | 'tenant'; error?: str
             <div className="db-muted" style={{ fontSize: 14 }}>
               {who === 'tenant'
                 ? 'Use the email your landlord has on file. We’ll email you a link — no password needed.'
-                : 'We’ll email you a sign-in link — no password needed. Your books sync across your devices once you’re in.'}
+                : useLink
+                  ? 'We’ll email you a sign-in link. Handy if you forgot your password: once you’re in, set a new one in Settings.'
+                  : 'Your books sync across your devices once you’re in.'}
             </div>
             <div className="db-field">
               <label className="db-label" htmlFor="si-email">Email</label>
               <input id="si-email" className="db-input" type="email" autoComplete="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
             </div>
+            {!useLink && (
+              <div className="db-field">
+                <label className="db-label" htmlFor="si-password">Password</label>
+                <input id="si-password" className="db-input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              </div>
+            )}
             {msg && <div className="db-error" role="alert">{msg}</div>}
-            <button type="submit" className="db-btn db-btn-primary" style={{ height: 44 }} disabled={busy}>{busy ? 'Sending…' : 'Email me a sign-in link'}</button>
+            <button type="submit" className="db-btn db-btn-primary" style={{ height: 44 }} disabled={busy}>{useLink ? (busy ? 'Sending…' : 'Email me a sign-in link') : (busy ? 'Signing in…' : 'Sign in')}</button>
+            {who === 'landlord' && (
+              <button type="button" className="db-linkbtn" style={{ justifySelf: 'start' }} onClick={() => { setUseLink((x) => !x); setMsg('') }}>
+                {useLink ? 'Sign in with a password instead' : 'Forgot your password? Email me a link'}
+              </button>
+            )}
           </form>
         )}
         {who === 'landlord' && !configured && <Link href="/propman" className="db-btn db-btn-ghost db-btn-sm" style={{ justifySelf: 'start', marginLeft: -10 }}><ArrowLeft /> Back to PropMan</Link>}
