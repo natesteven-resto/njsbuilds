@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Check, CircleHelp, FileText, FileUp, Landmark, RotateCcw, SlidersHorizontal, Undo2 } from 'lucide-react'
 import { EmptyState } from '../../_components/EmptyState'
@@ -9,6 +10,7 @@ import { guessColumns, LOAN_CATEGORY, parseCSV, readLines, ruleKey, suggest, typ
 import { categoriesFor } from '../../_lib/categories'
 import { fmtDate } from '../../_lib/dates'
 import { splitPayment, splitTransactions } from '../../_lib/loans'
+import { handOff, isBankFile } from '../../_lib/handoff'
 import { fmtMoney } from '../../_lib/money'
 import { importBankTransactions, removeTransactions, useDB, useHydrated } from '../../_lib/store'
 import type { BankRule, DB } from '../../_lib/types'
@@ -32,6 +34,7 @@ export default function ImportPage() {
   const db = useDB()
   const hydrated = useHydrated()
   const { toast } = useUI()
+  const router = useRouter()
   const fileRef = useRef<HTMLInputElement>(null)
 
   const [fileName, setFileName] = useState('')
@@ -74,6 +77,7 @@ export default function ImportPage() {
   const onFile = async (file: File) => {
     setError('')
     setDone(null)
+    if (!isBankFile(file)) { handOff(file); router.push('/propman/import/manager'); return }
     if (file.size > 5_000_000) { setError('That file is too big. Export a shorter date range (a few months at a time works well).'); return }
     const text = await file.text()
     if (/<OFX>|OFXHEADER/i.test(text)) { setError('That’s a Quicken/OFX file. In your bank’s download options, pick CSV (or “Spreadsheet / Excel”) instead.'); return }
@@ -176,33 +180,33 @@ export default function ImportPage() {
       <div className="db-page" style={{ gap: 14, maxWidth: 640 }}>
         <div className="db-head">
           <div>
-            <h1 className="db-h1 db-display">Import from your bank</h1>
-            <div className="db-sub">Drop in a statement. PropMan sorts each line into a property and category, and learns as you go.</div>
+            <h1 className="db-h1 db-display">Import</h1>
+            <div className="db-sub">Drop in your bank&rsquo;s download or your property manager&rsquo;s statement. PropMan sorts every line and shows you before anything is saved.</div>
           </div>
         </div>
 
         <div className="db-card db-card-pad" style={{ display: 'grid', gap: 14 }}>
           <div className="db-field">
-            <label className="db-label" htmlFor="imp-acct">Which account is this?</label>
+            <label className="db-label" htmlFor="imp-acct">Bank account <span className="db-faint">(for bank files)</span></label>
             <select id="imp-acct" className="db-select" value={acct} onChange={(e) => setAccount(e.target.value)}>
               {db.settings.accounts.map((a) => <option key={a} value={a}>{a}</option>)}
             </select>
           </div>
           <label className="db-drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) void onFile(f) }}>
             <Landmark />
-            <b>Choose your bank’s CSV file</b>
-            <span>or drag it here</span>
-            <input ref={fileRef} type="file" accept=".csv,text/csv,.txt,text/plain" onChange={(e) => { const f = e.target.files?.[0]; if (f) void onFile(f) }} />
+            <b>Choose a file</b>
+            <span>Bank CSV, or a manager statement (PDF, photo, Excel, Word) — or drag it here</span>
+            <input ref={fileRef} type="file" accept=".csv,text/csv,.txt,text/plain,.pdf,application/pdf,image/*,.xlsx,.xlsm,.xls,.tsv,.docx,.eml,.html,.htm" onChange={(e) => { const f = e.target.files?.[0]; if (f) void onFile(f) }} />
           </label>
           {error && <div className="db-error" role="alert">{error}</div>}
-          <p className="db-faint" style={{ fontSize: 13, margin: 0 }}>The file is read right here on your device. Only the transactions you add are saved.</p>
+          <p className="db-faint" style={{ fontSize: 13, margin: 0 }}>Bank files are read right here on your device. Manager statements are read by Claude (Anthropic&rsquo;s AI). Nothing is added until you approve it.</p>
         </div>
 
         <Link href="/propman/import/manager" className="db-card db-card-pad db-li" style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
           <FileText size={20} className="db-brandc" style={{ flex: 'none' }} />
           <span className="db-li-main">
-            <span className="db-li-title" style={{ display: 'block' }}>Got a statement from a property manager?</span>
-            <span className="db-li-sub" style={{ display: 'block' }}>Drop in their monthly report (PDF, photo, Excel) and PropMan books every line for you.</span>
+            <span className="db-li-title" style={{ display: 'block' }}>Manager statement that came as a CSV?</span>
+            <span className="db-li-sub" style={{ display: 'block' }}>Open the manager report reader and drop it in there.</span>
           </span>
         </Link>
 

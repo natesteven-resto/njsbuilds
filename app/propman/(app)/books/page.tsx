@@ -1,4 +1,5 @@
 'use client'
+import { SectionTabs } from '../../_components/SectionTabs'
 
 import Link from 'next/link'
 import { useMemo } from 'react'
@@ -37,6 +38,7 @@ export default function BooksPage() {
 
   return (
     <div className="db-page">
+      <SectionTabs group="money" />
       <div className="db-head">
         <div>
           <h1 className="db-h1 db-display">{db.settings.businessName}</h1>

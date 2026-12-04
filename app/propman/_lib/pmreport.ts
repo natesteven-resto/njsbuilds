@@ -264,3 +264,14 @@ export function docxToText(bytes: Uint8Array): string {
   }
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim()
 }
+
+/** Rows from earlier manager imports whose payee is just "Rent": put the tenant's name on them. */
+export function rentPayeeFixes(db: DB): Map<string, { payee: string; tenantId: string }> {
+  const out = new Map<string, { payee: string; tenantId: string }>()
+  for (const t of db.transactions) {
+    if (!/^managed by /i.test(t.account.trim()) || !GENERIC_PAYEE.test(t.payee.trim())) continue
+    const who = tenantFor(db, { kind: t.kind, categoryId: t.categoryId, propertyId: t.propertyId, unitId: t.unitId ?? '', date: t.date, payee: t.payee })
+    if (who) out.set(t.id, { payee: who.name, tenantId: who.id })
+  }
+  return out
+}

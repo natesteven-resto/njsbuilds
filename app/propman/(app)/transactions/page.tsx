@@ -1,4 +1,5 @@
 'use client'
+import { SectionTabs } from '../../_components/SectionTabs'
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
@@ -45,6 +46,7 @@ export default function TransactionsPage() {
 
   return (
     <div className="db-page" style={{ gap: 14 }}>
+      <SectionTabs group="money" />
       <div className="db-head">
         <div>
           <h1 className="db-h1 db-display">Transactions</h1>

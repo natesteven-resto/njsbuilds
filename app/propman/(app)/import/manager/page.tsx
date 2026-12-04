@@ -9,6 +9,7 @@ import { useUI } from '../../../_components/ui'
 import { CATEGORIES, categoryById } from '../../../_lib/categories'
 import { fmtDate, today } from '../../../_lib/dates'
 import { saveFile } from '../../../_lib/files'
+import { takeHandOff } from '../../../_lib/handoff'
 import { fmtMoney } from '../../../_lib/money'
 import { checkTotals, prepareFile, readReport, reportProperties, toReview, toTransactions, type ReviewLine } from '../../../_lib/pmreport'
 import { REPORT_CATEGORIES, type ReportResult } from '../../../_lib/pmreport-schema'
@@ -34,6 +35,13 @@ export default function ManagerReportPage() {
   const [adding, setAdding] = useState<string | null>(null)
 
   const properties = useMemo(() => db.properties.filter((p) => !p.archived), [db.properties])
+  // A file dropped on the Import page that wasn't a bank CSV.
+  const onFileRef = useRef<((f: File) => Promise<void>) | null>(null)
+  useEffect(() => {
+    if (!hydrated) return
+    const f = takeHandOff()
+    if (f) void onFileRef.current?.(f)
+  }, [hydrated])
   if (!hydrated) return <div className="db-skel" style={{ height: 300 }} />
   if (properties.length === 0) return <EmptyState />
 
@@ -47,6 +55,7 @@ export default function ManagerReportPage() {
     if (!res.result.lines.length) { setError('PropMan couldn’t find any transactions in ' + file.name + '. Is it the owner statement?'); setStage({ at: 'pick' }); return }
     setStage({ at: 'review', file, result: res.result, lines: toReview(res.result, db) })
   }
+  onFileRef.current = onFile
 
   // ── Done ──
   if (stage.at === 'done') {
@@ -75,7 +84,7 @@ export default function ManagerReportPage() {
       <div className="db-page" style={{ gap: 14, maxWidth: 640 }}>
         <div className="db-head">
           <div>
-            <Link href="/propman/import" className="db-btn db-btn-ghost db-btn-sm" style={{ marginLeft: -10, marginBottom: 6 }}><ArrowLeft /> Bank import</Link>
+            <Link href="/propman/import" className="db-btn db-btn-ghost db-btn-sm" style={{ marginLeft: -10, marginBottom: 6 }}><ArrowLeft /> Import</Link>
             <h1 className="db-h1 db-display">Property manager reports</h1>
             <div className="db-sub">Drop in your manager’s monthly owner statement. PropMan reads every line, sorts it to the right property and tax category, and shows you before anything is saved.</div>
           </div>

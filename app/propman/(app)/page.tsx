@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import { BellRing, CalendarClock, Check, CheckCircle2, ChevronRight, DoorOpen, PenLine, FileClock, Landmark, PiggyBank, Plus, Wallet, Wrench, type LucideIcon } from 'lucide-react'
 import { EmptyState } from '../_components/EmptyState'
+import { SetupChecklist } from '../_components/SetupChecklist'
 import { useUI } from '../_components/ui'
 import { buildAgenda, upcoming, type AgendaItem, type AgendaKind } from '../_lib/agenda'
 import { addDays, fmtDate, monthKey, monthLabel, today } from '../_lib/dates'
@@ -104,6 +105,8 @@ export default function TodayPage() {
         </div>
       </div>
 
+      <SetupChecklist db={db} />
+
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(104px, 1fr))', gap: 10 }}>
         <Link href="/propman/books" className="db-card db-kpi" style={{ textDecoration: 'none', color: 'inherit' }}>
           <span className="db-kpi-label">Rent &middot; {monthLabel(monthKey(on), { year: false })}</span>
@@ -152,7 +155,7 @@ export default function TodayPage() {
       <section>
         <div className="db-card-head" style={{ marginBottom: 10 }}>
           <h2 className="db-h2">Next two weeks</h2>
-          <Link href="/propman/schedule" className="db-btn db-btn-ghost db-btn-sm">Schedule <ChevronRight /></Link>
+          <Link href="/propman/schedule" className="db-btn db-btn-ghost db-btn-sm">Reminders <ChevronRight /></Link>
         </div>
         {week.length === 0 ? <div className="db-card db-card-pad db-faint">Nothing on the calendar.</div> : (
           <div className="db-list">

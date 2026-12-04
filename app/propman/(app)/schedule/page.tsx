@@ -1,4 +1,5 @@
 'use client'
+import { SectionTabs } from '../../_components/SectionTabs'
 
 import { useMemo, useState } from 'react'
 import { Check, Plus } from 'lucide-react'
@@ -69,9 +70,10 @@ export default function SchedulePage() {
 
   return (
     <div className="db-page" style={{ maxWidth: 860 }}>
+      <SectionTabs group="maintenance" />
       <div className="db-head">
         <div>
-          <h1 className="db-h1 db-display">Schedule</h1>
+          <h1 className="db-h1 db-display">Reminders</h1>
           <div className="db-sub">Recurring upkeep and one-off reminders. Check one off and the next one is set automatically.</div>
         </div>
         <button type="button" className="db-btn db-btn-primary" onClick={() => openReminder()}><Plus /> New reminder</button>

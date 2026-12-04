@@ -331,6 +331,13 @@ export function updateTransaction(id: string, patch: Partial<Transaction>) {
   set({ ...db, transactions: db.transactions.map((t) => (t.id === id ? { ...t, ...patch, id, updatedAt: Date.now() } : t)) })
 }
 
+/** Change several transactions in one save. */
+export function patchTransactions(patches: Map<string, Partial<Transaction>>) {
+  if (!patches.size) return
+  const now = Date.now()
+  set({ ...db, transactions: db.transactions.map((t) => { const p = patches.get(t.id); return p ? { ...t, ...p, id: t.id, updatedAt: now } : t }) })
+}
+
 export function deleteTransaction(id: string): Transaction | undefined {
   const tx = db.transactions.find((t) => t.id === id)
   set({ ...db, transactions: db.transactions.filter((t) => t.id !== id) })

@@ -3,10 +3,11 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeftRight, FileText, BellRing, Building2, CalendarClock, ChartColumn, DoorOpen, HardHat, Landmark, Menu, Plus, Receipt, Settings, Sun, Users, Wallet, Wrench, type LucideIcon } from 'lucide-react'
+import { BellRing, Building2, ChartColumn, DoorOpen, Menu, Plus, Receipt, Settings, Sun, Upload, Users, Wallet, Wrench, type LucideIcon } from 'lucide-react'
 import { buildAgenda } from '../_lib/agenda'
 import { startCloud, useCloudStatus } from '../_lib/cloud'
-import { loadSampleIfEmpty, useDB } from '../_lib/store'
+import { rentPayeeFixes } from '../_lib/pmreport'
+import { loadSampleIfEmpty, patchTransactions, useDB } from '../_lib/store'
 import type { Issue, LetterKind, Reminder, Tenant, Transaction } from '../_lib/types'
 import { IssueForm } from './IssueForm'
 import { LetterSheet } from './LetterSheet'
@@ -16,21 +17,17 @@ import { TenantForm } from './TenantForm'
 import { TransactionForm } from './TransactionForm'
 import { UIContext, type IssuePrefill, type ReminderPrefill, type TenantPrefill, type TxPrefill, type UIApi } from './ui'
 
-interface NavItem { href: string; label: string; icon: LucideIcon; exact?: boolean }
+interface NavItem { href: string; label: string; icon: LucideIcon; exact?: boolean; also?: string[] }
 
 const NAV_MAIN: NavItem[] = [
   { href: '/propman', label: 'Today', icon: Sun, exact: true },
   { href: '/propman/properties', label: 'Properties', icon: Building2 },
   { href: '/propman/tenants', label: 'Tenants', icon: Users },
-  { href: '/propman/maintenance', label: 'Maintenance', icon: Wrench },
-  { href: '/propman/vendors', label: 'Vendors', icon: HardHat },
-  { href: '/propman/schedule', label: 'Schedule', icon: CalendarClock },
+  { href: '/propman/maintenance', label: 'Maintenance', icon: Wrench, also: ['/propman/vendors', '/propman/schedule'] },
 ]
 const NAV_BOOKS: NavItem[] = [
-  { href: '/propman/books', label: 'Overview', icon: Wallet },
-  { href: '/propman/transactions', label: 'Transactions', icon: ArrowLeftRight },
-  { href: '/propman/import', label: 'Bank import', icon: Landmark, exact: true },
-  { href: '/propman/import/manager', label: 'Manager reports', icon: FileText },
+  { href: '/propman/books', label: 'Money', icon: Wallet, also: ['/propman/transactions'] },
+  { href: '/propman/import', label: 'Import', icon: Upload },
   { href: '/propman/reports', label: 'Reports', icon: ChartColumn },
 ]
 const NAV_SETTINGS: NavItem = { href: '/propman/settings', label: 'Settings', icon: Settings }
@@ -82,6 +79,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   // Accounts: load the signed-in landlord's books from the cloud (no-op when accounts aren't set up).
   useEffect(() => { void startCloud() }, [])
+  // Older manager imports said "Rent" as the payee; name the tenant instead. Only touches those rows.
+  useEffect(() => { const fixes = rentPayeeFixes(db); if (fixes.size) patchTransactions(fixes) }, [db])
   const cloud = useCloudStatus()
 
   // Once accounts are on, the landlord app is for signed-in landlords only. Signed-out visitors go to
@@ -119,12 +118,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [sheet])
 
 
-  const isActive = (href: string, exact?: boolean) => (exact ? pathname === href : pathname === href || pathname.startsWith(href + '/'))
+  const under = (href: string) => pathname === href || pathname.startsWith(href + '/')
+  const isActive = (href: string, exact?: boolean, also?: string[]) => (exact ? pathname === href : under(href) || !!also?.some(under))
   const canAdd = db.properties.length > 0
   const urgent = useMemo(() => (canAdd ? buildAgenda(db).filter((i) => i.tone === 'urgent').length : 0), [db, canAdd])
 
   const link = (n: NavItem) => (
-    <Link key={n.href} href={n.href} className="db-navlink" aria-current={isActive(n.href, n.exact) ? 'page' : undefined} onClick={() => setSheet((s) => (s?.type === 'menu' ? null : s))}>
+    <Link key={n.href} href={n.href} className="db-navlink" aria-current={isActive(n.href, n.exact, n.also) ? 'page' : undefined} onClick={() => setSheet((s) => (s?.type === 'menu' ? null : s))}>
       <n.icon /> <span style={{ flex: 1 }}>{n.label}</span>
       {n.href === '/propman' && urgent > 0 && <span className="db-count">{urgent}</span>}
     </Link>
@@ -203,7 +203,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="db-tab-add">
             <button type="button" onClick={() => setSheet({ type: 'add' })} aria-label="Add" disabled={!canAdd} style={canAdd ? undefined : { opacity: .45 }}><Plus /></button>
           </div>
-          <Link href={NAV_MAIN[3].href} className="db-tab" aria-current={isActive(NAV_MAIN[3].href) ? 'page' : undefined}><Wrench />Fixes</Link>
+          <Link href={NAV_MAIN[3].href} className="db-tab" aria-current={isActive(NAV_MAIN[3].href, false, NAV_MAIN[3].also) ? 'page' : undefined}><Wrench />Fixes</Link>
           <button type="button" className="db-tab" onClick={() => setSheet({ type: 'menu' })} style={{ background: 'none', border: 0, cursor: 'pointer', font: 'inherit' }}><Menu />More</button>
         </nav>
 

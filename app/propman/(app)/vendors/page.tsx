@@ -1,4 +1,5 @@
 'use client'
+import { SectionTabs } from '../../_components/SectionTabs'
 
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
@@ -36,6 +37,7 @@ export default function VendorsPage() {
 
   return (
     <div className="db-page">
+      <SectionTabs group="maintenance" />
       <div className="db-head">
         <div>
           <h1 className="db-h1 db-display">Vendors</h1>
