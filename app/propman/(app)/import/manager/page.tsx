@@ -2,8 +2,9 @@
 
 import Link from 'next/link'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, ArrowLeft, Check, CircleHelp, FileText, Info, Sparkles, Undo2 } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Building2, Check, CircleHelp, FileText, Info, Plus, Sparkles, Undo2 } from 'lucide-react'
 import { EmptyState } from '../../../_components/EmptyState'
+import { PropertyForm } from '../../../_components/PropertyForm'
 import { useUI } from '../../../_components/ui'
 import { CATEGORIES, categoryById } from '../../../_lib/categories'
 import { fmtDate, today } from '../../../_lib/dates'
@@ -12,7 +13,7 @@ import { fmtMoney } from '../../../_lib/money'
 import { checkTotals, prepareFile, readReport, reportProperties, toReview, toTransactions, type ReviewLine } from '../../../_lib/pmreport'
 import { REPORT_CATEGORIES, type ReportResult } from '../../../_lib/pmreport-schema'
 import { addTransactions, removeTransactions, useDB, useHydrated } from '../../../_lib/store'
-import type { DB } from '../../../_lib/types'
+import type { DB, Property } from '../../../_lib/types'
 
 type Stage =
   | { at: 'pick' }
@@ -30,6 +31,7 @@ export default function ManagerReportPage() {
   const [stage, setStage] = useState<Stage>({ at: 'pick' })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [adding, setAdding] = useState<string | null>(null)
 
   const properties = useMemo(() => db.properties.filter((p) => !p.archived), [db.properties])
   if (!hydrated) return <div className="db-skel" style={{ height: 300 }} />
@@ -111,6 +113,24 @@ export default function ManagerReportPage() {
   const ready = lines.filter((l) => l.include && l.propertyId && l.cents > 0)
   const needsProperty = lines.filter((l) => l.include && !l.propertyId).length
   const dups = lines.filter((l) => l.duplicateOf).length
+  // Properties on the report that aren't in PropMan yet, with the lines waiting on them.
+  const unmatched = result.properties
+    .map((rp) => ({ rp, count: lines.filter((l) => !l.propertyId && l.propertyLabel === rp.label).length }))
+    .filter((x) => x.count > 0)
+  /** Point every waiting line for a report property at one of yours, matching units by name. */
+  const assign = (label: string, p: Property) => {
+    const unitFor = (name: string) => {
+      const n = name.trim().toLowerCase().replace(/^(unit|apt|apartment|#)\s*/, '')
+      return p.units.find((u) => u.label.trim().toLowerCase().replace(/^(unit|apt|apartment|#)\s*/, '') === n)?.id ?? ''
+    }
+    setStage({
+      ...stage,
+      result: { ...result, properties: result.properties.map((rp) => (rp.label === label ? { ...rp, propertyId: p.id } : rp)) },
+      lines: lines.map((l) => (!l.propertyId && l.propertyLabel === label ? { ...l, propertyId: p.id, unitId: l.unitLabel ? unitFor(l.unitLabel) : '' } : l)),
+    })
+  }
+  const addingRp = adding !== null ? result.properties.find((rp) => rp.label === adding) : undefined
+
   const groups = [...properties.map((p) => ({ id: p.id, name: p.name })), { id: '', name: 'Which property?' }]
     .map((g) => ({ ...g, lines: lines.filter((l) => l.propertyId === g.id) }))
     .filter((g) => g.lines.length)
@@ -167,6 +187,35 @@ export default function ManagerReportPage() {
         </div>
       )}
 
+      {unmatched.length > 0 && (
+        <div className="db-card db-card-pad" style={{ display: 'grid', gap: 10 }}>
+          <div>
+            <h2 className="db-h2">New to PropMan</h2>
+            <div className="db-sub">The report covers {unmatched.length === 1 ? 'a property' : unmatched.length + ' properties'} you haven’t added yet. Add {unmatched.length === 1 ? 'it' : 'them'} here, or point {unmatched.length === 1 ? 'it' : 'each'} at one of yours if the name just doesn’t match.</div>
+          </div>
+          <div className="db-list">
+            {unmatched.map(({ rp, count }) => (
+              <div key={rp.label} className="db-li" style={{ cursor: 'default', flexWrap: 'wrap', gap: 10 }}>
+                <Building2 size={18} className="db-faint" style={{ flex: 'none' }} />
+                <span className="db-li-main" style={{ minWidth: 160 }}>
+                  <span className="db-li-title" style={{ display: 'block' }}>{rp.address || rp.label}</span>
+                  <span className="db-li-sub" style={{ display: 'block' }}>
+                    {[rp.city, rp.state].filter(Boolean).join(', ')}{rp.city || rp.state ? ' · ' : ''}{count} line{count === 1 ? '' : 's'}{rp.units.length > 1 ? ' · ' + rp.units.length + ' units' : ''}
+                  </span>
+                </span>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button type="button" className="db-btn db-btn-primary db-btn-sm" onClick={() => setAdding(rp.label)}><Plus /> Add this property</button>
+                  <select className="db-select" style={{ height: 34, width: 'auto' }} aria-label={'Match ' + rp.label + ' to one of your properties'} value="" onChange={(e) => { const p = properties.find((x) => x.id === e.target.value); if (p) assign(rp.label, p) }}>
+                    <option value="">It’s one of mine…</option>
+                    {properties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {groups.map((g) => {
         const inc = g.lines.filter((l) => l.include && l.kind === 'income' && categoryById(l.categoryId).pl).reduce((a, l) => a + l.cents, 0)
         const exp = g.lines.filter((l) => l.include && l.kind === 'expense' && categoryById(l.categoryId).pl).reduce((a, l) => a + l.cents, 0)
@@ -183,6 +232,14 @@ export default function ManagerReportPage() {
           </div>
         )
       })}
+
+      {addingRp && (
+        <PropertyForm
+          prefill={{ name: addingRp.address || addingRp.label, address: addingRp.address, city: addingRp.city, state: addingRp.state, zip: addingRp.zip, units: addingRp.units }}
+          onClose={() => setAdding(null)}
+          onSaved={(p) => { assign(addingRp.label, p); toast('Added ' + p.name + ' and moved its lines there') }}
+        />
+      )}
 
       <div className="db-import-bar">
         <div className="db-sub" style={{ flex: 1, minWidth: 0 }}>

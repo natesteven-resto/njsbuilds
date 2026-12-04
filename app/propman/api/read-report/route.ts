@@ -34,7 +34,7 @@ How to code each line (categoryId):
 - Money the owner sent in to the manager: owner_contribution.
 - An increase in the reserve or operating balance the manager holds back, when it shows as its own line: manager_reserve.
 
-Properties: match each line to one of the owner's properties by address or name (the list is in the request). A statement may cover several properties; split the lines by the property each belongs to. Use the unit id when the line names a unit you can match. If a line can't be matched to a property, leave propertyId empty and say why in notes. Never invent a property id.
+Properties: list every property the statement covers in properties, with its address, city, state, ZIP and the unit names the statement uses, as printed. Match each to one of the owner's properties by address or name (the list is in the request); a property the owner hasn't added yet gets an empty propertyId, and the owner can add it from your details. A statement may cover several properties; give each line the propertyLabel of the property it belongs to and, when it matches, that property's id. Give unitLabel as the statement names the unit, and the unit id when you can match it. Never invent a property or unit id.
 
 Dates: use the date on the line. If a line has no date, use the last day of the statement period.
 

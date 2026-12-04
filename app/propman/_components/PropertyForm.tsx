@@ -24,9 +24,28 @@ function fromProperty(p?: Property, nextColor?: string): Draft {
   }
 }
 
-export function PropertyForm({ edit, onClose, onSaved }: { edit?: Property; onClose: () => void; onSaved?: (p: Property) => void }) {
+/** Details to start a new property from, e.g. an address read off a manager's report. */
+export interface PropertyPrefill { name?: string; address?: string; city?: string; state?: string; zip?: string; units?: string[] }
+
+function fromPrefill(f: PropertyPrefill, color: string): Draft {
+  const base = fromProperty(undefined, color)
+  const units = (f.units ?? []).map((u) => u.trim()).filter(Boolean)
+  const st = (f.state ?? '').trim().toUpperCase()
+  return {
+    ...base,
+    name: f.name?.trim() || f.address?.trim() || '', address: f.address?.trim() ?? '', city: f.city?.trim() ?? '',
+    state: US_STATES.some((x) => x.code === st) ? st : '', zip: formatZip(f.zip ?? ''),
+    type: units.length > 1 ? 'multi' : 'single',
+    units: units.length ? units.map((label) => ({ id: uid(), label, rent: '' })) : base.units,
+  }
+}
+
+export function PropertyForm({ edit, prefill, onClose, onSaved }: { edit?: Property; prefill?: PropertyPrefill; onClose: () => void; onSaved?: (p: Property) => void }) {
   const db = useDB()
-  const [d, setD] = useState<Draft>(() => fromProperty(edit, PROPERTY_COLORS[db.properties.length % PROPERTY_COLORS.length]))
+  const [d, setD] = useState<Draft>(() => {
+    const color = PROPERTY_COLORS[db.properties.length % PROPERTY_COLORS.length]
+    return !edit && prefill ? fromPrefill(prefill, color) : fromProperty(edit, color)
+  })
   const [error, setError] = useState('')
   const patch = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }))
   const patchUnit = (id: string, p: Partial<UnitDraft>) => setD((x) => ({ ...x, units: x.units.map((u) => (u.id === id ? { ...u, ...p } : u)) }))
