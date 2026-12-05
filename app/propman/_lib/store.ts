@@ -145,8 +145,8 @@ export function getDB(): DB {
 }
 
 /** Switch the app to an account's books (loaded from the cloud). Local books stay untouched in their own key. */
-export function enterCloud(userId: string, cloudDB: DB, listener: (prev: DB, next: DB) => void) {
-  storageKey = 'njs:propman:cloud:' + userId
+export function enterCloud(cacheKey: string, cloudDB: DB, listener: (prev: DB, next: DB) => void) {
+  storageKey = cacheKey
   hydrated = true
   db = cloudDB
   onChange = listener
@@ -182,9 +182,9 @@ export function readLocalBooks(): DB | null {
 }
 
 /** Cached copy of an account's books, so the app opens instantly before the cloud answers. */
-export function readCloudCache(userId: string): DB | null {
+export function readCloudCache(cacheKey: string): DB | null {
   try {
-    const raw = window.localStorage.getItem('njs:propman:cloud:' + userId)
+    const raw = window.localStorage.getItem(cacheKey)
     return raw ? normalize(JSON.parse(raw)) : null
   } catch {
     return null

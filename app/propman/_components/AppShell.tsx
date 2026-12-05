@@ -9,6 +9,7 @@ import { startCloud, useCloudStatus } from '../_lib/cloud'
 import { rentPayeeFixes } from '../_lib/pmreport'
 import { loadSampleIfEmpty, patchTransactions, useDB } from '../_lib/store'
 import type { Issue, LetterKind, Reminder, Tenant, Transaction } from '../_lib/types'
+import { CompanyButton } from './CompanySwitcher'
 import { IssueForm } from './IssueForm'
 import { LetterSheet } from './LetterSheet'
 import { Modal } from './Modal'
@@ -156,6 +157,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="db-brand-sub" style={{ display: 'block' }}>Your rentals, handled</span>
             </span>
           </Link>
+          <CompanyButton />
           {NAV_MAIN.map(link)}
           <div className="db-navsec">Books</div>
           {NAV_BOOKS.map(link)}
@@ -165,7 +167,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Plus /> Add <span className="db-kbd" style={{ marginLeft: 4, color: 'inherit', borderColor: 'rgba(0,0,0,.25)', background: 'rgba(0,0,0,.1)' }}>N</span>
             </button>
             <div className="db-faint" style={{ fontSize: 11.5, padding: '0 6px', lineHeight: 1.4 }}>
-              {db.settings.businessName}<br />
+              {!cloud.bookId && <>{db.settings.businessName}<br /></>}
               {cloud.state === 'synced' || cloud.state === 'saving'
                 ? <Link href="/propman/settings" style={{ color: 'inherit' }}>{cloud.state === 'saving' ? 'Saving…' : 'Synced'} &middot; {cloud.email}</Link>
                 : cloud.state === 'error'
@@ -183,7 +185,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="db-brand-mark" style={{ width: 30, height: 30 }}><DoorOpen size={18} /></span>
               <span className="db-brand-name db-display" style={{ fontSize: 17 }}>PropMan</span>
             </Link>
-            <span className="db-sub" style={{ fontSize: 12.5, maxWidth: '50%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{db.settings.businessName}</span>
+            <CompanyButton compact />
           </div>
           {cloud.state === 'tenant' && (
             <div className="db-card db-card-pad" style={{ maxWidth: 1180, margin: '0 auto 16px', display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>

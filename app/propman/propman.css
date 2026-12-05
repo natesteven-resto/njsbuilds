@@ -470,3 +470,11 @@ span > .db-cal-dot { margin-right: 4px; }
 .db-switch input:checked + span { background: var(--db-income); }
 .db-switch input:checked + span::after { transform: translateX(16px); }
 .db-switch input:focus-visible + span { outline: 2px solid var(--db-brand); outline-offset: 2px; }
+
+/* Company switcher */
+.db-company { display: flex; align-items: center; gap: 8px; width: 100%; margin: 0 0 12px; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--db-line); background: var(--db-bg2); color: var(--db-text); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; text-align: left; }
+.db-company:hover, .db-company:focus-visible { border-color: var(--db-line2); background: var(--db-card2); outline: none; }
+.db-company svg { width: 16px; height: 16px; flex: none; color: var(--db-muted); }
+.db-company-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.db-company-compact { width: auto; max-width: 55%; margin: 0; padding: 6px 8px; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.db-quick-item[aria-current='true'] { border-color: var(--db-brand); }

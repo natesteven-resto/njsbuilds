@@ -19,7 +19,8 @@
 
 create table public.books (
   id text primary key default gen_random_uuid()::text,
-  owner_id uuid not null unique references auth.users(id) on delete cascade,
+  -- One account can own several companies (each its own books); the app's switcher picks one.
+  owner_id uuid not null references auth.users(id) on delete cascade,
   business_name text not null default 'My Rentals',
   accounts text[] not null default array['Checking', 'Credit card', 'Cash'],
   grace_days int not null default 5 check (grace_days between 0 and 28),
@@ -246,6 +247,7 @@ create table public.attachments (
   foreign key (issue_id, book_id) references public.issues(id, book_id) on delete cascade
 );
 
+create index books_owner_idx on public.books (owner_id, created_at);
 create index on public.properties (book_id);
 create index on public.units (property_id);
 create index on public.tenants (book_id);

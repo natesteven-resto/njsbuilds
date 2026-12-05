@@ -173,3 +173,9 @@ Still to do in Phase 2:
 - Money → Cash flow (`/propman/cashflow`, `_lib/forecast.ts`): month grid with each day's items and that night's bank balance, like njsbuilds.com/forcast.
 - Starts from a balance the landlord types in (dated). Past days use bank-account transactions from the books (manager and card accounts don't count). Future days are projected from: rent for self-managed units, each manager's usual payout, open loans' payments, bills that repeat in bank history (monthly: 2 of last 3 months; yearly: 10–14 months ago), and items the landlord adds. A projection is dropped for a month once the real one is in the books.
 - Saved in `settings.forecast` → `books.forecast` jsonb (column added 2026-12-04).
+
+
+## Companies
+- [x] One account, several companies (QuickBooks-style switcher at the top of the sidebar). Each company is its own books row; nothing is shared. Switching reloads the app.
+- [ ] Rename / delete a company from Settings (rename works today via Business name).
+- [ ] Invite a partner to see a company.

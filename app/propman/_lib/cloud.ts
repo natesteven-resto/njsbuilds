@@ -31,7 +31,8 @@ export function cloudConfigured(): boolean {
 // ── Status (tiny external store for the UI) ─────────────────────
 
 export type CloudState = 'off' | 'checking' | 'signed-out' | 'no-books' | 'tenant' | 'synced' | 'saving' | 'error'
-export interface CloudStatus { state: CloudState; email?: string; userId?: string; bookId?: string; error?: string }
+export interface Company { id: string; name: string }
+export interface CloudStatus { state: CloudState; email?: string; userId?: string; bookId?: string; companies?: Company[]; error?: string }
 
 let status: CloudStatus = { state: 'checking' }
 const statusListeners = new Set<() => void>()
@@ -305,6 +306,46 @@ export async function refresh(): Promise<void> {
   }
 }
 
+// ── Companies ───────────────────────────────────────────────────
+// One account can keep several companies (an LLC, a partnership…). Each is its own `books` row with
+// its own properties, tenants and money; nothing is shared between them. Switching reloads the app
+// so nothing from one company can linger in the other.
+
+const pickKey = (userId: string) => 'njs:propman:company:' + userId
+const cacheKey = (userId: string, book: string) => 'njs:propman:cloud:' + userId + ':' + book
+
+function readPick(userId: string): string | null {
+  try { return window.localStorage.getItem(pickKey(userId)) } catch { return null }
+}
+function writePick(userId: string, book: string) {
+  try { window.localStorage.setItem(pickKey(userId), book) } catch { /* private mode */ }
+}
+
+/** Open another company. Waits for any unsaved changes first. */
+export async function switchCompany(id: string): Promise<void> {
+  if (!status.userId || id === bookId) return
+  await queue
+  writePick(status.userId, id)
+  window.location.assign('/propman')
+}
+
+/** Start a new, empty company and open it. Returns an error message, or null. */
+export async function addCompany(name: string): Promise<string | null> {
+  const sb = getSupabase()
+  if (!sb || !status.userId) return 'Sign in first.'
+  const clean = name.trim()
+  if (!clean) return 'Give it a name.'
+  const { data, error } = await sb.from('books').insert({ owner_id: status.userId, business_name: clean }).select('id').single()
+  if (error) {
+    if (/duplicate key|owner_id_key/i.test(error.message)) return 'Your account needs a one-time update before it can hold a second company.'
+    return error.message
+  }
+  await queue
+  writePick(status.userId, (data as { id: string }).id)
+  window.location.assign('/propman')
+  return null
+}
+
 // ── Session lifecycle ───────────────────────────────────────────
 
 let started = false
@@ -321,29 +362,35 @@ export async function startCloud(): Promise<void> {
   const base = { email: user.email ?? undefined, userId: user.id }
   setStatus({ ...base, state: 'checking' })
 
-  const { data: book, error } = await sb.from('books').select(BOOK_COLS).eq('owner_id', user.id).maybeSingle()
+  // Every company (set of books) this account owns, oldest first. The one last picked on this device opens.
+  const { data: list, error } = await sb.from('books').select(BOOK_COLS).eq('owner_id', user.id).order('created_at', { ascending: true })
   if (error) { setStatus({ ...base, state: 'error', error: error.message }); return }
-  if (!book) {
+  const all = (list ?? []) as BookRow[]
+  if (!all.length) {
     // Signed in but no books: a tenant, or a landlord who hasn't set up yet.
     const { data: home } = await sb.rpc('portal_home')
     setStatus({ ...base, state: Array.isArray(home) && home.length ? 'tenant' : 'no-books' })
     return
   }
-  bookId = (book as BookRow).id
+  const picked = readPick(user.id)
+  const book = all.find((b) => b.id === picked) ?? all[0]
+  const companies = all.map((b) => ({ id: b.id, name: b.business_name }))
+  bookId = book.id
+  const key = cacheKey(user.id, bookId)
   // Show the cached copy right away, then replace it with the server's.
-  const cached = readCloudCache(user.id)
-  if (cached) enterCloud(user.id, cached, onLocalChange)
+  const cached = readCloudCache(key) ?? (book === all[0] ? readCloudCache('njs:propman:cloud:' + user.id) : null)
+  if (cached) enterCloud(key, cached, onLocalChange)
   try {
     const rows = await fetchRows(sb, bookId)
-    const next = fromRows(rows, book as BookRow, cached ?? emptyDB())
+    const next = fromRows(rows, book, cached ?? emptyDB())
     lastRows = toRows(next, bookId)
     lastBook = bookRow(next)
     if (cached) applyFromCloud(next)
-    else enterCloud(user.id, next, onLocalChange)
-    setStatus({ ...base, bookId, state: 'synced' })
+    else enterCloud(key, next, onLocalChange)
+    setStatus({ ...base, bookId, companies, state: 'synced' })
     startFileSync(sb, bookId)
   } catch (e) {
-    setStatus({ ...base, bookId, state: 'error', error: (e as { message?: string })?.message ?? 'Could not load' })
+    setStatus({ ...base, bookId, companies, state: 'error', error: (e as { message?: string })?.message ?? 'Could not load' })
   }
   window.addEventListener('focus', () => { void refresh() })
   setInterval(() => { if (document.visibilityState === 'visible') void refresh() }, 60_000)
@@ -360,11 +407,12 @@ export async function createBooks(seed: DB | null): Promise<void> {
     .select(BOOK_COLS).single()
   if (error) { setStatus({ ...status, state: 'error', error: error.message }); return }
   bookId = (data as BookRow).id
+  writePick(status.userId, bookId)
   const start = seed ?? emptyDB()
   lastRows = toRows(emptyDB(), bookId)
   lastBook = bookRow(start)
-  enterCloud(status.userId, start, onLocalChange)
-  setStatus({ ...status, bookId, state: 'saving' })
+  enterCloud(cacheKey(status.userId, bookId), start, onLocalChange)
+  setStatus({ ...status, bookId, companies: [{ id: bookId, name: (data as BookRow).business_name }], state: 'saving' })
   await reconcile()
   startFileSync(sb, bookId)
 }
