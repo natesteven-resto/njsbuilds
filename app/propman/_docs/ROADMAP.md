@@ -169,3 +169,8 @@ Still to do in Phase 2:
 - Import is one front door: bank CSVs are read on the page, anything else is handed to the manager-report reader (`_lib/handoff.ts`).
 - "Get set up" checklist on Today (`_components/SetupChecklist.tsx`); hides itself when done or when dismissed.
 - Older manager-import rows with payee "Rent" get the tenant's name (`rentPayeeFixes`, run from AppShell).
+
+### Cash flow calendar (built 2026-12-04)
+- Money → Cash flow (`/propman/cashflow`, `_lib/forecast.ts`): month grid with each day's items and that night's bank balance, like njsbuilds.com/forcast.
+- Starts from a balance the landlord types in (dated). Past days use bank-account transactions from the books (manager and card accounts don't count). Future days are projected from: rent for self-managed units, each manager's usual payout, open loans' payments, bills that repeat in bank history (monthly: 2 of last 3 months; yearly: 10–14 months ago), and items the landlord adds. A projection is dropped for a month once the real one is in the books.
+- Saved in `settings.forecast` → `books.forecast` jsonb (column added 2026-12-04).

@@ -10,7 +10,7 @@ import { useSyncExternalStore } from 'react'
 import { getPropManConfig } from '@/lib/propman-config'
 import { startFileSync, stopFileSync } from './filesync'
 import { applyFromCloud, enterCloud, getDB, leaveCloud, readCloudCache } from './store'
-import { emptyDB, type BankRule, type DB, type LateFee, type Issue, type IssueNote, type Loan, type Property, type Reminder, type Tenant, type Transaction, type Vendor, type Letter } from './types'
+import { emptyDB, type BankRule, type DB, type ForecastSettings, type LateFee, type Issue, type IssueNote, type Loan, type Property, type Reminder, type Tenant, type Transaction, type Vendor, type Letter } from './types'
 
 // ── Client ──────────────────────────────────────────────────────
 
@@ -110,12 +110,12 @@ export function toRows(db: DB, bookId: string): Rows {
 /** A text[] column as an optional list (empty → left out). */
 const list = (v: unknown): string[] | undefined => (Array.isArray(v) && v.length ? (v as string[]) : undefined)
 
-const BOOK_COLS = 'id, business_name, accounts, grace_days, bank_rules, late_fee_mode, late_fee_value, deposit_return_days, contact_phone, pay_instructions'
+const BOOK_COLS = 'id, business_name, accounts, grace_days, bank_rules, late_fee_mode, late_fee_value, deposit_return_days, contact_phone, pay_instructions, forecast'
 
 interface BookRow {
   id: string; business_name: string; accounts: string[]; grace_days: number; bank_rules?: BankRule[] | null
   late_fee_mode?: LateFee['mode'] | null; late_fee_value?: number | string | null; deposit_return_days?: number | null
-  contact_phone?: string | null; pay_instructions?: string | null
+  contact_phone?: string | null; pay_instructions?: string | null; forecast?: ForecastSettings | Record<string, never> | null
 }
 
 export function fromRows(rows: Rows, book: BookRow, prev: DB): DB {
@@ -177,7 +177,8 @@ export function fromRows(rows: Rows, book: BookRow, prev: DB): DB {
     version: 2, properties, loans, vendors, tenants, transactions, issues, reminders, letters,
     settings: { ...prev.settings, businessName: book.business_name, accounts: book.accounts, graceDays: book.grace_days, bankRules: book.bank_rules ?? [],
       lateFee: { mode: book.late_fee_mode ?? 'none', value: Number(book.late_fee_value ?? 0) }, depositReturnDays: book.deposit_return_days ?? 30,
-      contactPhone: book.contact_phone || undefined, payInstructions: book.pay_instructions || undefined },
+      contactPhone: book.contact_phone || undefined, payInstructions: book.pay_instructions || undefined,
+      forecast: book.forecast && 'startDate' in book.forecast ? (book.forecast as ForecastSettings) : prev.settings.forecast },
   }
 }
 
@@ -224,7 +225,8 @@ function diff(prev: Rows, next: Rows) {
 function bookRow(db: DB) {
   return JSON.stringify({ business_name: db.settings.businessName, accounts: db.settings.accounts, grace_days: db.settings.graceDays ?? 5, bank_rules: db.settings.bankRules ?? [],
     late_fee_mode: db.settings.lateFee?.mode ?? 'none', late_fee_value: db.settings.lateFee?.value ?? 0, deposit_return_days: db.settings.depositReturnDays ?? 30,
-    contact_phone: db.settings.contactPhone ?? '', pay_instructions: db.settings.payInstructions ?? '' })
+    contact_phone: db.settings.contactPhone ?? '', pay_instructions: db.settings.payInstructions ?? '',
+    ...(db.settings.forecast ? { forecast: db.settings.forecast } : {}) })
 }
 
 async function apply(sb: SupabaseClient, ops: ReturnType<typeof diff>, book: string | null) {

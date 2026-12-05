@@ -183,6 +183,30 @@ export interface Settings {
   payInstructions?: string
   /** Remembered choices from bank imports, keyed by kind + merchant. */
   bankRules?: BankRule[]
+  /** Cash flow calendar: starting balance, your own repeating items, and suggestions you turned off. */
+  forecast?: ForecastSettings
+}
+
+export interface ForecastSettings {
+  /** Cents in your rental bank account at the start of `startDate`. */
+  startBalance: number
+  startDate: string
+  items: ForecastItem[]
+  /** Keys of worked-out items you switched off. */
+  hidden: string[]
+}
+
+/** Something you add to the cash flow calendar yourself (insurance, property tax, a planned repair). */
+export interface ForecastItem {
+  id: string
+  label: string
+  kind: 'income' | 'expense'
+  /** Cents, positive. */
+  amount: number
+  repeat: 'monthly' | 'yearly' | 'once'
+  /** First (or only) date. */
+  date: string
+  propertyId?: string
 }
 
 export interface LateFee {

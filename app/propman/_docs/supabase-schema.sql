@@ -31,6 +31,8 @@ create table public.books (
   deposit_return_days int not null default 30 check (deposit_return_days between 0 and 90),
   contact_phone text not null default '',     -- printed on letters to tenants
   pay_instructions text not null default '' check (length(pay_instructions) <= 1000),
+  -- Cash flow calendar: {startBalance, startDate, items[], hidden[]}
+  forecast jsonb not null default '{}'::jsonb check (jsonb_typeof(forecast) = 'object'),
   created_at timestamptz not null default now()
 );
 

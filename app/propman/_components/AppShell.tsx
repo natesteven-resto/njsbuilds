@@ -26,7 +26,7 @@ const NAV_MAIN: NavItem[] = [
   { href: '/propman/maintenance', label: 'Maintenance', icon: Wrench, also: ['/propman/vendors', '/propman/schedule'] },
 ]
 const NAV_BOOKS: NavItem[] = [
-  { href: '/propman/books', label: 'Money', icon: Wallet, also: ['/propman/transactions'] },
+  { href: '/propman/books', label: 'Money', icon: Wallet, also: ['/propman/transactions', '/propman/cashflow'] },
   { href: '/propman/import', label: 'Import', icon: Upload },
   { href: '/propman/reports', label: 'Reports', icon: ChartColumn },
 ]

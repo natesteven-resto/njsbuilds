@@ -12,6 +12,7 @@ const GROUPS = {
   ],
   money: [
     { href: '/propman/books', label: 'Overview' },
+    { href: '/propman/cashflow', label: 'Cash flow' },
     { href: '/propman/transactions', label: 'Transactions' },
   ],
 } as const
