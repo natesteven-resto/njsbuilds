@@ -167,7 +167,6 @@ Still to do in Phase 2:
 ### Simpler layout (built 2026-12-04)
 - Sidebar cut to Today, Properties, Tenants, Maintenance, Money, Import, Reports (+ Settings). Grouped pages get a small tab bar (`_components/SectionTabs.tsx`): Maintenance = Repairs / Vendors / Reminders; Money = Overview / Transactions.
 - Import is one front door: bank CSVs are read on the page, anything else is handed to the manager-report reader (`_lib/handoff.ts`).
-- "Get set up" checklist on Today (`_components/SetupChecklist.tsx`); hides itself when done or when dismissed.
 - Older manager-import rows with payee "Rent" get the tenant's name (`rentPayeeFixes`, run from AppShell).
 
 ### Cash flow calendar (built 2026-12-04)
