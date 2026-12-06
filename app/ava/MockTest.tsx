@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { bySubjectAndChapters, byChapters, shuffle, shuffleOptions, CHAPTER_NAMES, SUBJECTS, type ShuffledQuestion, type SubjectId } from './lib'
+import { recordAnswer } from './progress'
 
 const TEST_MINUTES = 80
 
@@ -80,6 +81,7 @@ export default function MockTest({ onExit, subject, chapters }: MockTestProps) {
 
   function submitSata(qIdx: number) {
     setSataSubmitted((prev) => new Set(prev).add(qIdx))
+    recordAnswer(deck[qIdx].id, isSataCorrect(deck[qIdx], qIdx))
   }
 
   function isSataCorrect(q: ShuffledQuestion, qIdx: number): boolean {
@@ -357,6 +359,7 @@ export default function MockTest({ onExit, subject, chapters }: MockTestProps) {
                   disabled={wasAnswered}
                   onClick={() => {
                     setAnswers((a) => ({ ...a, [cur]: idx }))
+                    recordAnswer(q.id, idx === (q.shuffledAnswer ?? 0))
                     if (idx !== (q.shuffledAnswer ?? 0)) setReviewWrong(q)
                   }}
                   className={`w-full rounded-xl border px-4 py-3 text-left text-sm transition ${cls}`}

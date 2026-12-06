@@ -1,7 +1,8 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { bySubjectAndChapters, shuffle, shuffleOptions, SUBJECTS, type ShuffledQuestion, type SubjectId } from '../lib'
+import { ALL_QUESTIONS, bySubjectAndChapters, shuffle, shuffleOptions, SUBJECTS, type ShuffledQuestion, type SubjectId } from '../lib'
+import { recordAnswer } from '../progress'
 
 const COLOR_MAP = {
   patho: {
@@ -44,14 +45,26 @@ const COLOR_MAP = {
     progress: 'bg-rose-400',
     streak: 'bg-rose-500/20 text-rose-300',
   },
+  'ha-final': {
+    border: 'border-sky-500/40',
+    borderHover: 'hover:border-sky-400',
+    bg: 'bg-sky-600/20',
+    text: 'text-sky-300',
+    tabActive: 'border-sky-400 bg-sky-500/20 text-white',
+    btn: 'bg-sky-600 hover:bg-sky-500',
+    progress: 'bg-sky-400',
+    streak: 'bg-sky-500/20 text-sky-300',
+  },
 } as const
 
 interface NCLEXPracticeProps {
   subject: SubjectId
   chapters: number[]
+  /** Optional: practice exactly these question ids (Weak Spots review). */
+  ids?: string[]
 }
 
-export default function NCLEXPractice({ subject, chapters }: NCLEXPracticeProps) {
+export default function NCLEXPractice({ subject, chapters, ids }: NCLEXPracticeProps) {
   const colors = COLOR_MAP[subject]
   const subjectData = SUBJECTS[subject]
 
@@ -59,10 +72,11 @@ export default function NCLEXPractice({ subject, chapters }: NCLEXPracticeProps)
 
   // Filter to SATA, priority, and all MC (NCLEX-style questions)
   const deck = useMemo<ShuffledQuestion[]>(() => {
-    const all = bySubjectAndChapters(subject, chapters)
+    const all = ids ? ALL_QUESTIONS.filter(q => ids.includes(q.id)) : bySubjectAndChapters(subject, chapters)
     // Include all SATA + priority, plus all MC (close distractors are standard MC)
     const filtered = all.filter(q => q.type === 'sata' || q.type === 'priority' || q.type === 'mc')
     return shuffle(filtered).map(shuffleOptions)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subject, chapters, seed])
 
   const [idx, setIdx] = useState(0)
@@ -122,6 +136,7 @@ export default function NCLEXPractice({ subject, chapters }: NCLEXPracticeProps)
     if (revealed) return
     setSelected(optIdx)
     const isCorrect = optIdx === q.shuffledAnswer
+    recordAnswer(q.id, isCorrect)
     setTotal(t => t + 1)
     if (isCorrect) {
       setCorrect(c => c + 1)
@@ -138,6 +153,7 @@ export default function NCLEXPractice({ subject, chapters }: NCLEXPracticeProps)
     const correct_set = new Set(q.shuffledAnswers ?? [])
     const isCorrect = sataSelected.size === correct_set.size &&
       [...sataSelected].every(v => correct_set.has(v))
+    recordAnswer(q.id, isCorrect)
     setTotal(t => t + 1)
     if (isCorrect) {
       setCorrect(c => c + 1)

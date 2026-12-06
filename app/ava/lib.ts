@@ -1,4 +1,5 @@
 import { QUESTIONS, type Question } from './questions'
+import { FINAL_QUESTIONS } from './final'
 
 export { QUESTIONS }
 export type { Question }
@@ -39,9 +40,33 @@ export const ALL_QUESTIONS: Question[] = [
   ...HA2_QUESTIONS,
   ...FN_QUESTIONS,
   ...MATH_QUESTIONS,
+  ...FINAL_QUESTIONS,
 ]
 
 export const SUBJECTS = {
+  'ha-final': {
+    id: 'ha-final' as const,
+    name: 'Health Assessment Final',
+    icon: '🎓',
+    color: 'sky',
+    chapters: {
+      5: 'Cultural Competence',
+      6: 'Pain Assessment',
+      7: 'Mental Health',
+      8: 'Nutrition',
+      9: 'Skin, Hair & Nails',
+      10: 'Head & Neck',
+      12: 'Ear, Nose & Throat',
+      13: 'Respiratory',
+      14: 'Cardiovascular',
+      15: 'Abdomen',
+      16: 'Musculoskeletal',
+      17: 'Neurologic',
+      18: 'Breast & Reproductive (Ch 18–21)',
+      22: 'Infant, Child & Adolescent',
+      24: 'Older Adult',
+    },
+  },
   patho: {
     id: 'patho' as const,
     name: 'Pathophysiology',

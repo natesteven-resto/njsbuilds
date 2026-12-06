@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { byChapters, bySubjectAndChapters, shuffle, shuffleOptions, type ShuffledQuestion, type SubjectId } from '../lib'
+import { recordAnswer } from '../progress'
 
 const ROUND_SECONDS = 60
 
@@ -49,6 +50,7 @@ export default function TimedQuiz({ chapters, subject }: { chapters: number[]; s
     if (picked !== null || !running) return
     setPicked(idx)
     const correct = idx === q.shuffledAnswer
+    recordAnswer(q.id, correct)
     if (correct) {
       const pts = 10 + streak * 2
       setScore((s) => s + pts)
