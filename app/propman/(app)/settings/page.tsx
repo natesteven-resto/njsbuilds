@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Download, Plus, RotateCcw, Smartphone, Sparkles, Trash2, Upload } from 'lucide-react'
 import { AccountCard } from '../../_components/AccountCard'
+import { PartnersCard } from '../../_components/PartnersCard'
 import { useUI } from '../../_components/ui'
 import { downloadText } from '../../_lib/csv'
 import { centsToInput, parseMoney } from '../../_lib/money'
@@ -73,6 +74,7 @@ export default function SettingsPage() {
       </div>
 
       <AccountCard />
+      <PartnersCard />
 
       <div className="db-card db-card-pad" style={{ display: 'grid', gap: 12 }}>
         <h2 className="db-h2">Business</h2>

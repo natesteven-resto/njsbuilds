@@ -7,7 +7,7 @@ import { BellRing, Building2, ChartColumn, DoorOpen, Menu, Plus, Receipt, Settin
 import { buildAgenda } from '../_lib/agenda'
 import { startCloud, useCloudStatus } from '../_lib/cloud'
 import { rentPayeeFixes } from '../_lib/pmreport'
-import { loadSampleIfEmpty, patchTransactions, useDB } from '../_lib/store'
+import { loadSampleIfEmpty, onBlockedWrite, patchTransactions, useDB } from '../_lib/store'
 import type { Issue, LetterKind, Reminder, Tenant, Transaction } from '../_lib/types'
 import { CompanyButton } from './CompanySwitcher'
 import { IssueForm } from './IssueForm'
@@ -69,13 +69,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     toastTimer.current = setTimeout(() => setToast((t) => (t && t.id === id ? null : t)), action ? 6000 : 3200)
   }, [])
 
+  // A view-only partner's change is refused; the page's own "Saved" message right after must not show.
+  const blockedAt = useRef(0)
   const api = useMemo<UIApi>(() => ({
     openTx: (o) => setSheet({ type: 'tx', ...o }),
     openTenant: (o) => setSheet({ type: 'tenant', ...o }),
     openIssue: (o) => setSheet({ type: 'issue', ...o }),
     openReminder: (o) => setSheet({ type: 'reminder', ...o }),
     openLetter: (o) => setSheet({ type: 'letter', ...o }),
-    toast: showToast,
+    toast: (message, action) => { if (Date.now() - blockedAt.current > 1500) showToast(message, action) },
   }), [showToast])
 
   // Accounts: load the signed-in landlord's books from the cloud (no-op when accounts aren't set up).
@@ -83,6 +85,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Older manager imports said "Rent" as the payee; name the tenant instead. Only touches those rows.
   useEffect(() => { const fixes = rentPayeeFixes(db); if (fixes.size) patchTransactions(fixes) }, [db])
   const cloud = useCloudStatus()
+  const viewOnly = cloud.role === 'viewer'
+  useEffect(() => {
+    onBlockedWrite(() => { blockedAt.current = Date.now(); showToast('View only. Ask the owner if something needs changing.') })
+    return () => onBlockedWrite(null)
+  }, [showToast])
 
   // Once accounts are on, the landlord app is for signed-in landlords only. Signed-out visitors go to
   // sign-in; a new account goes to Settings to set up its books; a tenant goes to their portal.
@@ -121,7 +128,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const under = (href: string) => pathname === href || pathname.startsWith(href + '/')
   const isActive = (href: string, exact?: boolean, also?: string[]) => (exact ? pathname === href : under(href) || !!also?.some(under))
-  const canAdd = db.properties.length > 0
+  const canAdd = db.properties.length > 0 && !viewOnly
   const urgent = useMemo(() => (canAdd ? buildAgenda(db).filter((i) => i.tone === 'urgent').length : 0), [db, canAdd])
 
   const link = (n: NavItem) => (
@@ -187,6 +194,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Link>
             <CompanyButton compact />
           </div>
+          {viewOnly && (
+            <div className="db-card db-card-pad" style={{ maxWidth: 1180, margin: '0 auto 16px', padding: '10px 14px', fontSize: 14 }}>
+              <b>View only.</b> <span className="db-sub">{db.settings.businessName} is shared with you. You can look at everything but can&rsquo;t change anything.</span>
+            </div>
+          )}
           {cloud.state === 'tenant' && (
             <div className="db-card db-card-pad" style={{ maxWidth: 1180, margin: '0 auto 16px', display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
               <span>You&rsquo;re signed in as a tenant ({cloud.email}).</span>

@@ -132,7 +132,15 @@ export function useHydrated(): boolean {
   return useSyncExternalStore(subscribe, getHydrated, getNotHydrated)
 }
 
+/** View-only partners: every change is refused here (the server refuses it too). */
+let readOnly = false
+let onBlocked: (() => void) | null = null
+export function setReadOnly(v: boolean) { readOnly = v }
+export function isReadOnly() { return readOnly }
+export function onBlockedWrite(fn: (() => void) | null) { onBlocked = fn }
+
 function set(next: DB) {
+  if (readOnly) { onBlocked?.(); return }
   const prev = db
   db = next
   persist()
@@ -164,6 +172,7 @@ export function applyFromCloud(cloudDB: DB) {
 /** Sign-out: back to this device's local books. */
 export function leaveCloud() {
   onChange = null
+  readOnly = false
   storageKey = STORAGE_KEY
   hydrated = false
   db = EMPTY

@@ -9,7 +9,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { useSyncExternalStore } from 'react'
 import { getPropManConfig } from '@/lib/propman-config'
 import { startFileSync, stopFileSync } from './filesync'
-import { applyFromCloud, enterCloud, getDB, leaveCloud, readCloudCache } from './store'
+import { applyFromCloud, enterCloud, getDB, leaveCloud, readCloudCache, setReadOnly } from './store'
 import { emptyDB, type BankRule, type DB, type ForecastSettings, type LateFee, type Issue, type IssueNote, type Loan, type Property, type Reminder, type Tenant, type Transaction, type Vendor, type Letter } from './types'
 
 // ── Client ──────────────────────────────────────────────────────
@@ -31,8 +31,10 @@ export function cloudConfigured(): boolean {
 // ── Status (tiny external store for the UI) ─────────────────────
 
 export type CloudState = 'off' | 'checking' | 'signed-out' | 'no-books' | 'tenant' | 'synced' | 'saving' | 'error'
-export interface Company { id: string; name: string }
-export interface CloudStatus { state: CloudState; email?: string; userId?: string; bookId?: string; companies?: Company[]; error?: string }
+/** owner: your own company. editor / viewer: a company someone shared with you. */
+export type CompanyRole = 'owner' | 'editor' | 'viewer'
+export interface Company { id: string; name: string; role: CompanyRole }
+export interface CloudStatus { state: CloudState; email?: string; userId?: string; bookId?: string; role?: CompanyRole; companies?: Company[]; error?: string }
 
 let status: CloudStatus = { state: 'checking' }
 const statusListeners = new Set<() => void>()
@@ -346,6 +348,68 @@ export async function addCompany(name: string): Promise<string | null> {
   return null
 }
 
+// ── Partners ────────────────────────────────────────────────────
+// The owner of a company can share it with someone by email: they sign in with that email and the
+// company shows up in their switcher. Editors can change anything but the partner list; viewers only look.
+
+export interface Member { id: string; email: string; role: 'editor' | 'viewer'; joined: boolean }
+
+export async function listMembers(): Promise<Member[]> {
+  const sb = getSupabase()
+  if (!sb || !bookId) return []
+  const { data } = await sb.from('book_members').select('id, email, role, user_id').eq('book_id', bookId).order('created_at')
+  return ((data ?? []) as { id: string; email: string; role: Member['role']; user_id: string | null }[])
+    .map((m) => ({ id: m.id, email: m.email, role: m.role, joined: !!m.user_id }))
+}
+
+/** Share this company with someone and email them a sign-in link. Returns an error message, or null. */
+export async function inviteMember(email: string, role: Member['role']): Promise<string | null> {
+  const sb = getSupabase()
+  if (!sb || !bookId) return 'Sign in first.'
+  const em = email.trim().toLowerCase()
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return 'That doesn’t look like an email address.'
+  if (em === status.email?.toLowerCase()) return 'That’s your own email.'
+  const { error } = await sb.from('book_members').insert({ book_id: bookId, email: em, role })
+  if (error) {
+    if (/duplicate key/i.test(error.message)) return 'They’re already on the list.'
+    if (/book_members|schema cache|does not exist/i.test(error.message)) return 'Your account needs a one-time update before you can share a company.'
+    return error.message
+  }
+  await sendMagicLink(em, '/propman')
+  return null
+}
+
+/** Email the sign-in link again. */
+export async function resendInvite(email: string): Promise<string | null> {
+  return sendMagicLink(email, '/propman')
+}
+
+export async function setMemberRole(id: string, role: Member['role']): Promise<string | null> {
+  const sb = getSupabase()
+  if (!sb) return 'Sign in first.'
+  const { error } = await sb.from('book_members').update({ role }).eq('id', id)
+  return error ? error.message : null
+}
+
+export async function removeMember(id: string): Promise<string | null> {
+  const sb = getSupabase()
+  if (!sb) return 'Sign in first.'
+  const { error } = await sb.from('book_members').delete().eq('id', id)
+  return error ? error.message : null
+}
+
+/** A partner stops seeing a shared company. */
+export async function leaveCompany(): Promise<string | null> {
+  const sb = getSupabase()
+  if (!sb || !bookId || !status.userId) return 'Sign in first.'
+  await queue
+  const { error } = await sb.from('book_members').delete().eq('book_id', bookId).eq('user_id', status.userId)
+  if (error) return error.message
+  try { window.localStorage.removeItem(pickKey(status.userId)) } catch { /* private mode */ }
+  window.location.assign('/propman')
+  return null
+}
+
 // ── Session lifecycle ───────────────────────────────────────────
 
 let started = false
@@ -362,10 +426,15 @@ export async function startCloud(): Promise<void> {
   const base = { email: user.email ?? undefined, userId: user.id }
   setStatus({ ...base, state: 'checking' })
 
-  // Every company (set of books) this account owns, oldest first. The one last picked on this device opens.
-  const { data: list, error } = await sb.from('books').select(BOOK_COLS).eq('owner_id', user.id).order('created_at', { ascending: true })
+  // Pick up any company someone shared with this email (no-op if none, or before partners are set up).
+  await sb.rpc('member_claim').then(() => undefined, () => undefined)
+  // Every company this account can open (its own, then shared ones), oldest first. The one last picked on this device opens.
+  const { data: list, error } = await sb.from('books').select(BOOK_COLS + ', owner_id').order('created_at', { ascending: true })
   if (error) { setStatus({ ...base, state: 'error', error: error.message }); return }
-  const all = (list ?? []) as BookRow[]
+  const { data: mine } = await sb.from('book_members').select('book_id, role').eq('user_id', user.id)
+  const roleOf = new Map(((mine ?? []) as { book_id: string; role: CompanyRole }[]).map((m) => [m.book_id, m.role]))
+  const withRole = ((list ?? []) as unknown as (BookRow & { owner_id: string })[]).map((b) => ({ ...b, role: (b.owner_id === user.id ? 'owner' : roleOf.get(b.id) ?? 'viewer') as CompanyRole }))
+  const all = [...withRole.filter((b) => b.role === 'owner'), ...withRole.filter((b) => b.role !== 'owner')]
   if (!all.length) {
     // Signed in but no books: a tenant, or a landlord who hasn't set up yet.
     const { data: home } = await sb.rpc('portal_home')
@@ -374,7 +443,9 @@ export async function startCloud(): Promise<void> {
   }
   const picked = readPick(user.id)
   const book = all.find((b) => b.id === picked) ?? all[0]
-  const companies = all.map((b) => ({ id: b.id, name: b.business_name }))
+  const companies = all.map((b) => ({ id: b.id, name: b.business_name, role: b.role }))
+  const role = book.role
+  setReadOnly(role === 'viewer')
   bookId = book.id
   const key = cacheKey(user.id, bookId)
   // Show the cached copy right away, then replace it with the server's.
@@ -387,10 +458,10 @@ export async function startCloud(): Promise<void> {
     lastBook = bookRow(next)
     if (cached) applyFromCloud(next)
     else enterCloud(key, next, onLocalChange)
-    setStatus({ ...base, bookId, companies, state: 'synced' })
+    setStatus({ ...base, bookId, role, companies, state: 'synced' })
     startFileSync(sb, bookId)
   } catch (e) {
-    setStatus({ ...base, bookId, companies, state: 'error', error: (e as { message?: string })?.message ?? 'Could not load' })
+    setStatus({ ...base, bookId, role, companies, state: 'error', error: (e as { message?: string })?.message ?? 'Could not load' })
   }
   window.addEventListener('focus', () => { void refresh() })
   setInterval(() => { if (document.visibilityState === 'visible') void refresh() }, 60_000)
@@ -412,7 +483,7 @@ export async function createBooks(seed: DB | null): Promise<void> {
   lastRows = toRows(emptyDB(), bookId)
   lastBook = bookRow(start)
   enterCloud(cacheKey(status.userId, bookId), start, onLocalChange)
-  setStatus({ ...status, bookId, companies: [{ id: bookId, name: (data as BookRow).business_name }], state: 'saving' })
+  setStatus({ ...status, bookId, role: 'owner', companies: [{ id: bookId, name: (data as BookRow).business_name, role: 'owner' }], state: 'saving' })
   await reconcile()
   startFileSync(sb, bookId)
 }

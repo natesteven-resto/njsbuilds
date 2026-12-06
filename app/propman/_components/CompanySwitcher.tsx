@@ -60,7 +60,7 @@ function CompanySheet({ onClose }: { onClose: () => void }) {
         {companies.map((c) => (
           <button key={c.id} type="button" className="db-quick-item" disabled={busy} onClick={() => void pick(c.id)} aria-current={c.id === cloud.bookId ? 'true' : undefined}>
             <span className="db-quick-icon"><Building /></span>
-            <span style={{ flex: 1 }}><b>{c.name}</b><span>{c.id === cloud.bookId ? 'Open now' : 'Tap to open'}</span></span>
+            <span style={{ flex: 1 }}><b>{c.name}</b><span>{c.role === 'owner' ? '' : c.role === 'editor' ? 'Shared with you · ' : 'Shared with you · view only · '}{c.id === cloud.bookId ? 'Open now' : 'Tap to open'}</span></span>
             {c.id === cloud.bookId && <Check style={{ color: 'var(--db-brand)' }} />}
           </button>
         ))}

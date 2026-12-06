@@ -57,8 +57,10 @@ export async function POST(request: NextRequest) {
   })
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Sign in again, then try once more.' }, { status: 401 })
-  const { data: books } = await supabase.from('books').select('id').eq('owner_id', user.id).limit(1)
-  if (!books?.length) return NextResponse.json({ error: 'Only landlords with books can use this.' }, { status: 403 })
+  // Owners and partners who can make changes (not view-only partners).
+  const { data: owned } = await supabase.from('books').select('id').eq('owner_id', user.id).limit(1)
+  const { data: editing } = owned?.length ? { data: owned } : await supabase.from('book_members').select('id').eq('user_id', user.id).eq('role', 'editor').limit(1)
+  if (!editing?.length) return NextResponse.json({ error: 'Only landlords with books can use this.' }, { status: 403 })
 
   let body
   try {

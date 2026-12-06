@@ -484,3 +484,6 @@ create or replace function public.touch_updated_at() returns trigger language pl
 begin new.updated_at = now(); return new; end $$;
 create trigger issues_touch before update on public.issues for each row execute function public.touch_updated_at();
 create trigger transactions_touch before update on public.transactions for each row execute function public.touch_updated_at();
+
+-- ── Partners ──────────────────────────────────────────────────────────────
+-- Sharing a company with a partner: see partners.sql (run after this file).
