@@ -179,3 +179,8 @@ Still to do in Phase 2:
 - [x] One account, several companies (QuickBooks-style switcher at the top of the sidebar). Each company is its own books row; nothing is shared. Switching reloads the app.
 - [ ] Rename / delete a company from Settings (rename works today via Business name).
 - [x] Share a company with a partner by email (Settings → People): "Can make changes" or "View only". Only the owner adds or removes people. Database part: _docs/partners.sql.
+
+
+## Mortgages
+- [x] Fill in a mortgage from a photo or PDF of the monthly statement (api/read-loan).
+- [x] Match your Form 1098: type or read Box 1, and PropMan moves the difference between interest and principal on that year's payments (cash unchanged, one Undo).

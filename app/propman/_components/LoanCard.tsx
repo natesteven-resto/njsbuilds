@@ -1,12 +1,14 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import { Check, Landmark, Pencil, Plus, Trash2 } from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
+import { Check, FileText, Landmark, Pencil, Plus, Trash2 } from 'lucide-react'
 import { fmtDate, relDay, today } from '../_lib/dates'
-import { interestForYear, loanBalance, loanPayments, loanThisMonth, splitPayment, splitTotal, splitTransactions, type Split } from '../_lib/loans'
+import { adjustTo1098, interestForYear, loanBalance, loanPayments, loanThisMonth, loanYears, matched1098, splitPayment, splitTotal, splitTransactions, type Split } from '../_lib/loans'
+import { readLoanDoc } from '../_lib/pmreport'
+import { useCloudStatus } from '../_lib/cloud'
 import { centsToInput, fmtMoney, parseMoney } from '../_lib/money'
-import { addLoan, addTransactions, deleteLoan, removeTransactions, updateLoan, useDB } from '../_lib/store'
-import type { Loan, Property } from '../_lib/types'
+import { addLoan, addTransactions, deleteLoan, editTransactions, removeTransactions, updateLoan, useDB } from '../_lib/store'
+import type { Loan, Property, Transaction } from '../_lib/types'
 import { Modal } from './Modal'
 import { useUI } from './ui'
 
@@ -14,6 +16,7 @@ export function LoanCard({ property }: { property: Property }) {
   const db = useDB()
   const [editing, setEditing] = useState<Loan | 'new' | null>(null)
   const [paying, setPaying] = useState<Loan | null>(null)
+  const [matching, setMatching] = useState<Loan | null>(null)
   const loans = db.loans.filter((l) => l.propertyId === property.id && !l.closed)
   const on = today()
 
@@ -60,13 +63,15 @@ export function LoanCard({ property }: { property: Property }) {
                 ))}
               </div>
             )}
-            {ytd > 0 && <div className="db-help">{fmtMoney(ytd)} interest so far this year. Check it against the lender’s Form 1098 in January.</div>}
+            {ytd > 0 && <div className="db-help">{fmtMoney(ytd)} interest so far this year.</div>}
+            <Year1098 loan={l} onMatch={() => setMatching(l)} />
           </div>
         )
       })}
 
       {editing && <LoanForm property={property} edit={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
       {paying && <PaySheet loan={paying} onClose={() => setPaying(null)} />}
+      {matching && <Match1098 loan={matching} onClose={() => setMatching(null)} />}
     </div>
   )
 }
@@ -86,6 +91,46 @@ function LoanForm({ property, edit, onClose }: { property: Property; edit?: Loan
   const [dueDay, setDueDay] = useState(String(edit?.dueDay ?? 1))
   const [error, setError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [reading, setReading] = useState(false)
+  const [notes, setNotes] = useState<string[]>([])
+  const fileRef = useRef<HTMLInputElement>(null)
+  const canRead = !!useCloudStatus().bookId
+
+  // Fill the form from a mortgage statement (photo or PDF). Only fills what the statement shows.
+  const fromStatement = async (file: File) => {
+    setReading(true); setError(''); setNotes([])
+    const res = await readLoanDoc(file, today())
+    setReading(false)
+    if (fileRef.current) fileRef.current.value = ''
+    if ('error' in res) { setError(res.error); return }
+    const r = res.result
+    const cents = (v: number | null) => (v === null ? null : centsToInput(Math.round(v * 100)))
+    if (r.docType === 'other') { setError('That doesn’t look like a mortgage statement. Try the monthly statement from your lender.'); return }
+    if (r.lender) setLender(r.lender)
+    if (r.docType === 'form1098') {
+      setNotes(['That’s a Form 1098 (the year-end interest form). It doesn’t have the payment or rate, so use a monthly statement here. Use “Match your 1098” on the mortgage card for the 1098.'])
+      return
+    }
+    if (r.monthlyPayment !== null) setPayment(cents(r.monthlyPayment)!)
+    if (r.interestRate !== null) setRate(String(r.interestRate))
+    if (r.principalBalance !== null) setBalance(cents(r.principalBalance)!)
+    if (/^\d{4}-\d{2}-\d{2}$/.test(r.statementDate)) setAsOf(r.statementDate)
+    if (r.dueDay !== null) setDueDay(String(Math.min(Math.max(Math.round(r.dueDay), 1), 28)))
+    const extra: string[] = []
+    if (r.escrowTaxes !== null || r.escrowInsurance !== null) {
+      setEscrow(true)
+      setTaxes(cents(r.escrowTaxes) ?? '')
+      setInsurance(cents(r.escrowInsurance) ?? '')
+    } else if (r.escrowTotal !== null && r.escrowTotal > 0) {
+      setEscrow(true)
+      setTaxes(cents(r.escrowTotal)!)
+      setInsurance('')
+      extra.push('The statement shows escrow as one amount, so it’s all under taxes for now. Your yearly escrow letter splits it into taxes and insurance; update both when you have it.')
+    }
+    const missing = [r.monthlyPayment === null && 'payment', r.interestRate === null && 'interest rate', r.principalBalance === null && 'balance'].filter(Boolean)
+    if (missing.length) extra.push('Couldn’t find the ' + missing.join(', ') + ' on it. Fill ' + (missing.length > 1 ? 'those' : 'that') + ' in yourself.')
+    setNotes([...extra, ...r.notes, 'Check the numbers against your statement, then save.'])
+  }
 
   const save = () => {
     const pay = parseMoney(payment)
@@ -115,6 +160,17 @@ function LoanForm({ property, edit, onClose }: { property: Property; edit?: Loan
     <Modal title={edit ? 'Edit loan' : 'Add mortgage'} onClose={onClose}>
       <form className="db-form" onSubmit={(e) => { e.preventDefault(); save() }}>
         <div className="db-sub">Everything here is on your monthly mortgage statement.</div>
+        {canRead && (
+          <div>
+            <input ref={fileRef} type="file" accept=".pdf,image/*,.heic,.heif" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void fromStatement(f) }} />
+            <button type="button" className="db-btn db-btn-sm" disabled={reading} onClick={() => fileRef.current?.click()}><FileText /> {reading ? 'Reading your statement…' : 'Fill in from a statement (photo or PDF)'}</button>
+          </div>
+        )}
+        {notes.length > 0 && (
+          <div className="db-card" style={{ padding: 10, background: 'var(--db-bg2)', display: 'grid', gap: 4, fontSize: 13 }}>
+            {notes.map((n, i) => <div key={i}>{n}</div>)}
+          </div>
+        )}
         <div className="db-field">
           <label className="db-label" htmlFor="ln-lender">Lender</label>
           <input id="ln-lender" data-autofocus className="db-input" list="ln-lenders" value={lender} onChange={(e) => setLender(e.target.value)} placeholder="e.g. Emprise Bank" autoComplete="off" />
@@ -243,6 +299,106 @@ function PaySheet({ loan, onClose }: { loan: Loan; onClose: () => void }) {
         </div>
 
         <button type="button" className="db-btn db-btn-primary" style={{ height: 44 }} disabled={total <= 0 || off !== 0} onClick={save}><Check /> Record {fmtMoney(total)}</button>
+      </div>
+    </Modal>
+  )
+}
+
+/** On the mortgage card: last year's 1098 check. */
+function Year1098({ loan, onMatch }: { loan: Loan; onMatch: () => void }) {
+  const db = useDB()
+  const last = String(Number(today().slice(0, 4)) - 1)
+  const years = loanYears(db, loan)
+  if (!years.includes(last)) return null
+  return matched1098(db, loan, last)
+    ? <div className="db-help" style={{ color: 'var(--db-income)' }}><Check size={13} style={{ verticalAlign: -2 }} /> {last} interest matches your Form 1098 ({fmtMoney(interestForYear(db, loan, last))}).</div>
+    : <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <span className="db-help">{last}: {fmtMoney(interestForYear(db, loan, last))} interest.</span>
+        <button type="button" className="db-btn db-btn-sm" onClick={onMatch}>Match your {last} Form 1098</button>
+      </div>
+}
+
+/** Make a year's interest equal the lender's Form 1098 Box 1. */
+function Match1098({ loan, onClose }: { loan: Loan; onClose: () => void }) {
+  const db = useDB()
+  const { toast } = useUI()
+  const years = loanYears(db, loan)
+  const last = String(Number(today().slice(0, 4)) - 1)
+  const [year, setYear] = useState(years.includes(last) ? last : years[0] ?? last)
+  const [box1, setBox1] = useState('')
+  const [reading, setReading] = useState(false)
+  const [msg, setMsg] = useState('')
+  const fileRef = useRef<HTMLInputElement>(null)
+  const canRead = !!useCloudStatus().bookId
+
+  const ours = interestForYear(db, loan, year)
+  const lender = parseMoney(box1)
+  const plan = lender !== null && lender > 0 ? adjustTo1098(db, loan, year, lender) : null
+  const big = plan && ours > 0 && Math.abs(plan.diff) > ours * 0.1
+
+  const fromForm = async (file: File) => {
+    setReading(true); setMsg('')
+    const res = await readLoanDoc(file, today())
+    setReading(false)
+    if (fileRef.current) fileRef.current.value = ''
+    if ('error' in res) { setMsg(res.error); return }
+    const r = res.result
+    if (r.docType !== 'form1098' || r.interestPaid === null) { setMsg('Couldn’t find Box 1 on that. Make sure it’s the Form 1098 from your lender, or type the number in.'); return }
+    setBox1(centsToInput(Math.round(r.interestPaid * 100)))
+    if (r.taxYear && years.includes(String(r.taxYear))) setYear(String(r.taxYear))
+    else if (r.taxYear) setMsg('That form is for ' + r.taxYear + ', but there are no ' + r.taxYear + ' payments recorded on this loan.')
+  }
+
+  const apply = () => {
+    if (!plan) return
+    if (plan.diff === 0) { toast('Already matches your 1098'); onClose(); return }
+    const before = new Map<string, Partial<Transaction>>()
+    for (const id of plan.patches.keys()) { const t = db.transactions.find((x) => x.id === id); if (t) before.set(id, { amount: t.amount, memo: t.memo }) }
+    const added = editTransactions(plan.patches, plan.adds)
+    toast(year + ' interest now matches your 1098', { label: 'Undo', onClick: () => { editTransactions(before, []); if (added.length) removeTransactions(added.map((t) => t.id)) } })
+    onClose()
+  }
+
+  return (
+    <Modal title={'Match your Form 1098 · ' + loan.lender} onClose={onClose}>
+      <div className="db-form">
+        <div className="db-sub">Each January your lender sends Form 1098. Box 1 is the interest you paid that year, the official number for your taxes. PropMan works interest out each month, so it can be a few dollars off. This makes the year match.</div>
+        <div className="db-grid2 db-stack">
+          <div className="db-field">
+            <label className="db-label" htmlFor="m-year">Year</label>
+            <select id="m-year" className="db-select" value={year} onChange={(e) => setYear(e.target.value)}>
+              {years.map((y) => <option key={y} value={y}>{y}</option>)}
+            </select>
+          </div>
+          <div className="db-field">
+            <label className="db-label" htmlFor="m-box1">Box 1: mortgage interest</label>
+            <input id="m-box1" data-autofocus className="db-input db-num" inputMode="decimal" placeholder="0.00" value={box1} onChange={(e) => setBox1(e.target.value)} />
+          </div>
+        </div>
+        {canRead && (
+          <div>
+            <input ref={fileRef} type="file" accept=".pdf,image/*,.heic,.heif" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void fromForm(f) }} />
+            <button type="button" className="db-btn db-btn-sm" disabled={reading} onClick={() => fileRef.current?.click()}><FileText /> {reading ? 'Reading your 1098…' : 'Read it from the form (photo or PDF)'}</button>
+          </div>
+        )}
+        {msg && <div className="db-error" role="alert">{msg}</div>}
+
+        <div className="db-card" style={{ padding: 12, background: 'var(--db-bg2)', display: 'grid', gap: 6, fontSize: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>PropMan has for {year}</span><b className="db-num">{fmtMoney(ours)}</b></div>
+          {plan && <>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Your 1098 says</span><b className="db-num">{fmtMoney(lender!)}</b></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Difference</span><b className="db-num">{plan.diff === 0 ? 'None' : (plan.diff > 0 ? '+' : '−') + fmtMoney(Math.abs(plan.diff))}</b></div>
+            {plan.diff !== 0 && <div className="db-help">
+              {plan.diff > 0
+                ? 'Moves ' + fmtMoney(plan.diff) + ' from principal to interest on your ' + year + ' payments. What you paid doesn’t change.'
+                : 'Moves ' + fmtMoney(-plan.diff) + ' from interest to principal on your ' + year + ' payments. What you paid doesn’t change.'}
+            </div>}
+            {big && <div className="db-error">That’s a big difference. Check that it’s the right year and that every {year} payment is recorded on this loan.</div>}
+            {plan.leftover > 0 && <div className="db-error">Only {fmtMoney(Math.abs(plan.diff) - plan.leftover)} of it can be moved on the {year} payments recorded here. Check that every payment is recorded.</div>}
+          </>}
+        </div>
+        <div className="db-help">Only payments recorded on this loan count. If a payment went in as a plain expense, record it on the loan first.</div>
+        <button type="button" className="db-btn db-btn-primary" style={{ height: 44 }} disabled={!plan} onClick={apply}><Check /> {plan && plan.diff === 0 ? 'Done' : 'Match it'}</button>
       </div>
     </Modal>
   )

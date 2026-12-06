@@ -93,3 +93,66 @@ export function loanThisMonth(db: DB, loan: Loan, on: string): { due: string | n
 export function loansMatching(db: DB, amount: number): Loan[] {
   return db.loans.filter((l) => !l.closed && l.payment === amount && db.properties.some((p) => p.id === l.propertyId && !p.archived))
 }
+
+// ── Form 1098 ───────────────────────────────────────────────────
+// The lender's year-end Form 1098 (Box 1) is the official interest number. If PropMan's worked-out
+// interest for the year is a little different, move the difference between interest and principal on
+// that year's payments, newest first. Cash paid doesn't change; only the split does, and the loan
+// balance follows (principal paid is what lowers it).
+
+export const MATCHED_1098 = '(matched to Form 1098)'
+
+/** True when a year's split was already adjusted to the lender's 1098. */
+export function matched1098(db: DB, loan: Loan, year: string): boolean {
+  return db.transactions.some((t) => t.loanId === loan.id && t.date.startsWith(year) && t.memo.includes(MATCHED_1098))
+}
+
+/** Years with interest booked on this loan, newest first. */
+export function loanYears(db: DB, loan: Loan): string[] {
+  return [...new Set(db.transactions.filter((t) => t.loanId === loan.id && t.categoryId === 'mortgage_interest').map((t) => t.date.slice(0, 4)))].sort().reverse()
+}
+
+export interface Adjust1098 {
+  /** Lender's Box 1 minus PropMan's interest: positive means more interest, less principal. */
+  diff: number
+  patches: Map<string, Partial<Transaction>>
+  adds: NewTx[]
+  /** Cents that couldn't be moved (not enough principal or interest on that year's payments). */
+  leftover: number
+}
+
+const tag = (memo: string) => (memo.includes(MATCHED_1098) ? memo : (memo ? memo + ' ' : '') + MATCHED_1098)
+
+export function adjustTo1098(db: DB, loan: Loan, year: string, box1: number): Adjust1098 {
+  const diff = box1 - interestForYear(db, loan, year)
+  const patches = new Map<string, Partial<Transaction>>()
+  const adds: NewTx[] = []
+  let left = Math.abs(diff)
+  const pays = loanPayments(db, loan).filter((p) => p.date.startsWith(year))
+  const byId = new Map(db.transactions.map((t) => [t.id, t]))
+  for (const p of pays) {
+    if (left <= 0) break
+    const rows = p.ids.map((id) => byId.get(id)!).filter(Boolean)
+    const interest = rows.find((t) => t.categoryId === 'mortgage_interest')
+    const principal = rows.find((t) => t.categoryId === 'mortgage_principal')
+    if (diff > 0) {
+      // More interest than we had: take it from this payment's principal.
+      if (!interest || !principal) continue
+      const move = Math.min(left, principal.amount - 1)
+      if (move <= 0) continue
+      patches.set(interest.id, { amount: interest.amount + move, memo: tag(interest.memo) })
+      patches.set(principal.id, { amount: principal.amount - move, memo: tag(principal.memo) })
+      left -= move
+    } else {
+      // Less interest than we had: give it back to principal.
+      if (!interest) continue
+      const move = Math.min(left, interest.amount - 1)
+      if (move <= 0) continue
+      patches.set(interest.id, { amount: interest.amount - move, memo: tag(interest.memo) })
+      if (principal) patches.set(principal.id, { amount: principal.amount + move, memo: tag(principal.memo) })
+      else adds.push({ date: interest.date, propertyId: interest.propertyId, kind: 'expense', categoryId: 'mortgage_principal', amount: move, payee: interest.payee, memo: 'Mortgage principal ' + MATCHED_1098, account: interest.account, loanId: loan.id })
+      left -= move
+    }
+  }
+  return { diff, patches, adds, leftover: left }
+}

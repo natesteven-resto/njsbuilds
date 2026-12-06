@@ -341,6 +341,14 @@ export function updateTransaction(id: string, patch: Partial<Transaction>) {
 }
 
 /** Change several transactions in one save. */
+/** Change some transactions and add others in one step (one undo, one save). Returns the added ones. */
+export function editTransactions(patches: Map<string, Partial<Transaction>>, adds: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>[]): Transaction[] {
+  const now = Date.now()
+  const added = adds.map((t, i): Transaction => ({ ...t, id: uid(), createdAt: now + i, updatedAt: now + i }))
+  set({ ...db, transactions: [...db.transactions.map((t) => { const p = patches.get(t.id); return p ? { ...t, ...p, id: t.id, updatedAt: now } : t }), ...added] })
+  return added
+}
+
 export function patchTransactions(patches: Map<string, Partial<Transaction>>) {
   if (!patches.size) return
   const now = Date.now()

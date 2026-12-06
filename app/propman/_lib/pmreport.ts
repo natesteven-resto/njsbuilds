@@ -8,6 +8,7 @@ import { strFromU8, unzipSync } from 'fflate'
 import { addDays } from './dates'
 import { currentTenant } from './reports'
 import type { ReadReportRequest, ReportLine, ReportProperty, ReportResult } from './pmreport-schema'
+import type { LoanResult, ReadLoanRequest } from './loanread-schema'
 import type { DB, Transaction } from './types'
 
 // Vercel takes request bodies up to 4.5 MB; base64 adds a third.
@@ -274,4 +275,24 @@ export function rentPayeeFixes(db: DB): Map<string, { payee: string; tenantId: s
     if (who) out.set(t.id, { payee: who.name, tenantId: who.id })
   }
   return out
+}
+
+/** Read a mortgage statement or Form 1098 (see api/read-loan). */
+export async function readLoanDoc(file: File, today: string): Promise<{ result: LoanResult } | { error: string }> {
+  const prepared = await prepareFile(file)
+  if ('error' in prepared) return prepared
+  let res: Response
+  try {
+    res = await fetch('/propman/api/read-loan', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...prepared, today } satisfies ReadLoanRequest),
+    })
+  } catch {
+    return { error: 'Couldn’t reach PropMan. Check your connection and try again.' }
+  }
+  const json = await res.json().catch(() => null) as { result?: LoanResult; error?: string } | null
+  if (res.status === 413) return { error: 'That file is too big to send. Try a smaller PDF or a photo of the first page.' }
+  if (!res.ok || !json?.result) return { error: json?.error ?? 'Something went wrong reading it (' + res.status + ').' }
+  return { result: json.result }
 }
