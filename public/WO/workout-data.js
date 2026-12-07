@@ -345,6 +345,147 @@ window.WORKOUT = {
       ],
       "source_start_seconds": 61.6667,
       "source_end_seconds": 65.75
+    },
+    {
+      "order": 16,
+      "section": "Strength",
+      "name": "Box squat to bench",
+      "clip": "16-box-squat.svg",
+      "thumbnail": "16-box-squat.svg",
+      "sets": 3,
+      "repetitions": "8-10 reps",
+      "work_duration_seconds": 40,
+      "set_rest_seconds": 50,
+      "setup_seconds": 45,
+      "rest_duration_seconds": 50,
+      "equipment": [
+        "Rack or Smith bar",
+        "Bench"
+      ],
+      "form_instructions": [
+        "Set the bench behind you and the safety catches just below the bottom position. Push your hips back, keep shins close to vertical, touch the bench lightly, then drive up through your heels."
+      ],
+      "confidence_notes": [
+        "Why: the bench limits depth and the sit-back keeps load on hips instead of the knee joint.",
+        "Brace your midsection and keep your chest up; do not round or relax onto the bench.",
+        "If the bar on your back bothers your spine, hold one plate at your chest instead.",
+        "Start light: pick a weight you could lift 3-4 more times at the end of each set.",
+        "Stop a movement if it causes sharp or pinching pain in the knee or back, rather than pushing through.",
+        "Illustration, not video. Sets, reps and rest are website choices, not from the original video."
+      ]
+    },
+    {
+      "order": 17,
+      "section": "Strength",
+      "name": "Cable pull-through",
+      "clip": "17-cable-pull-through.svg",
+      "thumbnail": "17-cable-pull-through.svg",
+      "sets": 3,
+      "repetitions": "10-12 reps",
+      "work_duration_seconds": 40,
+      "set_rest_seconds": 50,
+      "setup_seconds": 45,
+      "rest_duration_seconds": 50,
+      "equipment": [
+        "Low pulley",
+        "Rope or strap handle"
+      ],
+      "form_instructions": [
+        "Face away from the low pulley with the handle between your legs. Keep knees softly bent, push hips straight back with a flat back, then squeeze your glutes to stand tall."
+      ],
+      "confidence_notes": [
+        "Why: trains the hips and hamstrings that protect the lower back, with almost no knee bend and no load pressing down on the spine.",
+        "The movement is hips back and forward, not a squat and not a back bend. Do not lean back at the top.",
+        "Start light: pick a weight you could lift 3-4 more times at the end of each set.",
+        "Stop a movement if it causes sharp or pinching pain in the knee or back, rather than pushing through.",
+        "Illustration, not video. Sets, reps and rest are website choices, not from the original video."
+      ]
+    },
+    {
+      "order": 18,
+      "section": "Strength",
+      "name": "Bench press",
+      "clip": "18-bench-press.svg",
+      "thumbnail": "18-bench-press.svg",
+      "sets": 3,
+      "repetitions": "8-10 reps",
+      "work_duration_seconds": 40,
+      "set_rest_seconds": 50,
+      "setup_seconds": 45,
+      "rest_duration_seconds": 50,
+      "equipment": [
+        "Rack or Smith bar",
+        "Bench"
+      ],
+      "form_instructions": [
+        "Lie with eyes under the bar and feet flat on the floor. Lower the bar under control to mid-chest with elbows about 45 degrees from your sides, then press straight up."
+      ],
+      "confidence_notes": [
+        "Why: upper-body strength with the back supported and no knee load.",
+        "Set the safety catches just above chest height, or use the Smith bar, when lifting alone.",
+        "Keep a small natural arch; do not lift your hips off the bench.",
+        "Start light: pick a weight you could lift 3-4 more times at the end of each set.",
+        "Stop a movement if it causes sharp or pinching pain in the knee or back, rather than pushing through.",
+        "Illustration, not video. Sets, reps and rest are website choices, not from the original video."
+      ]
+    },
+    {
+      "order": 19,
+      "section": "Strength",
+      "name": "Lat pulldown",
+      "clip": "19-lat-pulldown.svg",
+      "thumbnail": "19-lat-pulldown.svg",
+      "sets": 3,
+      "repetitions": "10-12 reps",
+      "work_duration_seconds": 40,
+      "set_rest_seconds": 50,
+      "setup_seconds": 45,
+      "rest_duration_seconds": 50,
+      "equipment": [
+        "High pulley",
+        "Lat bar"
+      ],
+      "form_instructions": [
+        "Sit tall under the high pulley and grip just wider than your shoulders. Pull your elbows down toward your sides until the bar reaches your upper chest, then return slowly."
+      ],
+      "confidence_notes": [
+        "Why: strengthens the upper back and lats that support posture, seated, with no knee load.",
+        "Pull to the front of the chest, never behind the neck. Do not swing your torso back to move the weight.",
+        "Start light: pick a weight you could lift 3-4 more times at the end of each set.",
+        "Stop a movement if it causes sharp or pinching pain in the knee or back, rather than pushing through.",
+        "Illustration, not video. Sets, reps and rest are website choices, not from the original video."
+      ]
+    },
+    {
+      "order": 20,
+      "section": "Strength",
+      "name": "Pallof press",
+      "clip": "20-pallof-press.svg",
+      "thumbnail": "20-pallof-press.svg",
+      "sets": 3,
+      "repetitions": "8 reps each side",
+      "work_duration_seconds": 40,
+      "set_rest_seconds": 50,
+      "setup_seconds": 45,
+      "rest_duration_seconds": 50,
+      "equipment": [
+        "Pulley at chest height (or the nearest setting)",
+        "Single handle"
+      ],
+      "form_instructions": [
+        "Stand side-on to the pulley, feet shoulder-width, knees soft, handle at your breastbone. Press it straight out, hold two seconds, bring it back. Sets one and two: one side each. Set three: switch at halfway."
+      ],
+      "confidence_notes": [
+        "Why: teaches the core to resist twisting, which is the stability job that protects the lower back.",
+        "Hips and shoulders stay square the whole time. Stand farther from the pulley to make it harder.",
+        "Start light: pick a weight you could lift 3-4 more times at the end of each set.",
+        "Stop a movement if it causes sharp or pinching pain in the knee or back, rather than pushing through.",
+        "Illustration, not video. Sets, reps and rest are website choices, not from the original video."
+      ]
     }
-  ]
+  ],
+  "strength_block": {
+    "source": "Added by the website, not from the original video",
+    "note": "Rack, bench and cable lifts chosen to be easy on the knee and lower back. General fitness information, not medical advice."
+  }
 };

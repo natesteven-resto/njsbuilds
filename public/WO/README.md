@@ -11,6 +11,10 @@ Open **index.html** in a browser. Keep all files together. No installation, serv
 - Countdown follows elapsed clock time; returning from a backgrounded tab catches up. Pause before leaving if you want the workout to wait.
 - The screen is kept awake while running when the browser grants a Screen Wake Lock. Pausing or finishing releases it. The page displays whether this succeeded. OS/browser restrictions may prevent wake lock, especially in local-file contexts. Reference: https://developer.mozilla.org/en-US/docs/Web/API/Screen_Wake_Lock_API
 
+## Strength block (website addition)
+
+Five rack, bench and cable lifts follow the 15 movements: box squat to bench, cable pull-through, bench press, lat pulldown and Pallof press. They are **not from the video**; they were chosen to go easy on a sore knee and lower back. Each runs 3 timed sets (40 s work, 50 s between sets, at least 45 s to set up each lift); "Set done" skips ahead. The "Include strength block" checkbox turns the block off and is remembered. Demonstrations are animated SVG diagrams (`16-…svg` to `20-…svg`), not video. With the block on, the default total is 39:25. General fitness information, not medical advice. The checks under `verification/` predate this block and cover the original 15 movements only.
+
 ## Media and confidence
 
 All 15 clips are muted H.264 MP4s with web-friendly pixel format and fast-start metadata. Useful movement portions were selected and loop endpoints matched by image/pose similarity and motion direction. Normal forward motion is retained: no reversed motion, synthetic interpolation or blended body poses. Some loop seams remain visible due to the short source demonstrations.
