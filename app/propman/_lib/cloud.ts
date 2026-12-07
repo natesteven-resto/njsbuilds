@@ -10,7 +10,7 @@ import { useSyncExternalStore } from 'react'
 import { getPropManConfig } from '@/lib/propman-config'
 import { startFileSync, stopFileSync } from './filesync'
 import { applyFromCloud, enterCloud, getDB, leaveCloud, readCloudCache, setReadOnly } from './store'
-import { emptyDB, type BankRule, type DB, type ForecastSettings, type LateFee, type Issue, type IssueNote, type Loan, type Property, type Reminder, type Tenant, type Transaction, type Vendor, type Letter } from './types'
+import { emptyDB, type BankRule, type DB, type Doc, type DocRead, type ForecastSettings, type LateFee, type Issue, type IssueNote, type Loan, type Property, type Reminder, type Tenant, type Transaction, type Vendor, type Letter } from './types'
 
 // ── Client ──────────────────────────────────────────────────────
 
@@ -53,7 +53,7 @@ export function useCloudStatus(): CloudStatus {
 // ── Rows ────────────────────────────────────────────────────────
 
 type Row = Record<string, unknown> & { id: string }
-const TABLES = ['properties', 'units', 'loans', 'vendors', 'tenants', 'issues', 'transactions', 'issue_notes', 'reminders', 'letters'] as const
+const TABLES = ['properties', 'units', 'loans', 'vendors', 'tenants', 'issues', 'transactions', 'issue_notes', 'reminders', 'letters', 'docs'] as const
 type Table = (typeof TABLES)[number]
 type Rows = Record<Table, Row[]>
 
@@ -106,6 +106,10 @@ export function toRows(db: DB, bookId: string): Rows {
     reminders: db.reminders.map((r) => ({
       id: r.id, book_id: bookId, property_id: n(r.propertyId), unit_id: n(r.unitId), title: r.title, due: r.due, repeat: r.repeat,
       notes: r.notes, completed: r.completed, created_at: iso(r.createdAt),
+    })),
+    docs: db.docs.map((x) => ({
+      id: x.id, book_id: bookId, file_id: x.fileId, name: x.name, kind: x.kind, property_id: n(x.propertyId), unit_id: n(x.unitId),
+      added_on: x.addedOn, read: x.read ?? null, no_entry: !!x.noEntry, note: x.note ?? '', created_at: iso(x.createdAt),
     })),
   }
 }
@@ -176,8 +180,13 @@ export function fromRows(rows: Rows, book: BookRow, prev: DB): DB {
     due: d(r.due) ?? '', repeat: r.repeat as Reminder['repeat'], notes: r.notes as string, completed: ((r.completed as string[]) ?? []).map((x) => x.slice(0, 10)),
     createdAt: ms(r.created_at),
   }))
+  const docs: Doc[] = docsMissing ? prev.docs : rows.docs.map((x) => ({
+    id: x.id, fileId: x.file_id as string, name: x.name as string, kind: x.kind as Doc['kind'], propertyId: (x.property_id as string | null) ?? undefined,
+    unitId: (x.unit_id as string | null) ?? undefined, addedOn: d(x.added_on) ?? '', read: (x.read as DocRead | null) ?? undefined,
+    noEntry: x.no_entry ? true : undefined, note: (x.note as string | null) || undefined, createdAt: ms(x.created_at),
+  }))
   return {
-    version: 2, properties, loans, vendors, tenants, transactions, issues, reminders, letters,
+    version: 2, properties, loans, vendors, tenants, transactions, issues, reminders, letters, docs,
     settings: { ...prev.settings, businessName: book.business_name, accounts: book.accounts, graceDays: book.grace_days, bankRules: book.bank_rules ?? [],
       lateFee: { mode: book.late_fee_mode ?? 'none', value: Number(book.late_fee_value ?? 0) }, depositReturnDays: book.deposit_return_days ?? 30,
       contactPhone: book.contact_phone || undefined, payInstructions: book.pay_instructions || undefined,
@@ -194,7 +203,10 @@ async function fetchRows(sb: SupabaseClient, bookId: string): Promise<Rows> {
     // Page through in 1000-row chunks (PostgREST default cap).
     for (let from = 0; ; from += 1000) {
       const { data, error } = await sb.from(t).select('*').eq('book_id', bookId).range(from, from + 999)
+      // Files need a one-time database update; until then they stay on this device.
+      if (error && t === 'docs' && /docs|schema cache|does not exist/i.test(error.message)) { docsMissing = true; break }
       if (error) throw error
+      if (t === 'docs') docsMissing = false
       all.push(...(data as Row[]))
       if (!data || data.length < 1000) break
     }
@@ -204,6 +216,9 @@ async function fetchRows(sb: SupabaseClient, bookId: string): Promise<Rows> {
 }
 
 let lastRows: Rows | null = null
+/** True while the account's database has no docs table yet (Files kept on this device only). */
+let docsMissing = false
+export function filesNeedUpdate() { return docsMissing }
 let lastBook: string | null = null
 let queue: Promise<void> = Promise.resolve()
 let pending = 0
@@ -238,6 +253,7 @@ async function apply(sb: SupabaseClient, ops: ReturnType<typeof diff>, book: str
     if (error) throw error
   }
   for (const [t, rows] of ops.upserts) {
+    if (t === 'docs' && docsMissing) continue
     for (let i = 0; i < rows.length; i += 500) {
       const { error } = await sb.from(t).upsert(rows.slice(i, i + 500), { onConflict: 'id' })
       if (error) throw error
@@ -245,6 +261,7 @@ async function apply(sb: SupabaseClient, ops: ReturnType<typeof diff>, book: str
   }
   // Children first so foreign keys never block a delete.
   for (const [t, ids] of [...ops.deletes].reverse()) {
+    if (t === 'docs' && docsMissing) continue
     for (let i = 0; i < ids.length; i += 200) {
       const { error } = await sb.from(t).delete().in('id', ids.slice(i, i + 200)).eq('book_id', bookId)
       if (error) throw error
@@ -454,11 +471,15 @@ export async function startCloud(): Promise<void> {
   try {
     const rows = await fetchRows(sb, bookId)
     const next = fromRows(rows, book, cached ?? emptyDB())
-    lastRows = toRows(next, bookId)
+    // Files kept on this device before the account had a place for them: carry them up now.
+    const carry = !docsMissing && !rows.docs.length && cached?.docs.length && role !== 'viewer' ? cached.docs : null
+    if (carry) next.docs = carry
+    lastRows = toRows(carry ? { ...next, docs: [] } : next, bookId)
     lastBook = bookRow(next)
     if (cached) applyFromCloud(next)
     else enterCloud(key, next, onLocalChange)
     setStatus({ ...base, bookId, role, companies, state: 'synced' })
+    if (carry) onLocalChange(next, next)
     startFileSync(sb, bookId)
   } catch (e) {
     setStatus({ ...base, bookId, role, companies, state: 'error', error: (e as { message?: string })?.message ?? 'Could not load' })

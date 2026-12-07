@@ -3,8 +3,10 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BellRing, Building2, ChartColumn, DoorOpen, Menu, Plus, Receipt, Settings, Sun, Upload, Users, Wallet, Wrench, type LucideIcon } from 'lucide-react'
+import { BellRing, Building2, Camera, ChartColumn, DoorOpen, FolderOpen, Menu, Plus, Receipt, Settings, Sun, Upload, Users, Wallet, Wrench, type LucideIcon } from 'lucide-react'
 import { buildAgenda } from '../_lib/agenda'
+import { addFiles } from '../_lib/docintake'
+import { needsAttention } from '../_lib/docs'
 import { startCloud, useCloudStatus } from '../_lib/cloud'
 import { rentPayeeFixes } from '../_lib/pmreport'
 import { loadSampleIfEmpty, onBlockedWrite, patchTransactions, useDB } from '../_lib/store'
@@ -28,6 +30,7 @@ const NAV_MAIN: NavItem[] = [
 ]
 const NAV_BOOKS: NavItem[] = [
   { href: '/propman/books', label: 'Money', icon: Wallet, also: ['/propman/transactions', '/propman/cashflow'] },
+  { href: '/propman/files', label: 'Files', icon: FolderOpen },
   { href: '/propman/import', label: 'Import', icon: Upload },
   { href: '/propman/reports', label: 'Reports', icon: ChartColumn },
 ]
@@ -130,11 +133,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isActive = (href: string, exact?: boolean, also?: string[]) => (exact ? pathname === href : under(href) || !!also?.some(under))
   const canAdd = db.properties.length > 0 && !viewOnly
   const urgent = useMemo(() => (canAdd ? buildAgenda(db).filter((i) => i.tone === 'urgent').length : 0), [db, canAdd])
+  const fileCount = useMemo(() => needsAttention(db), [db])
+  const receiptInput = useRef<HTMLInputElement>(null)
+  const addReceipt = async (list: FileList | null) => {
+    if (!list?.length) return
+    close()
+    const { docs, errors } = await addFiles(list, { read: !!cloud.bookId && !viewOnly })
+    if (receiptInput.current) receiptInput.current.value = ''
+    if (errors.length) api.toast(errors.join(' '))
+    if (docs.length) router.push('/propman/files')
+  }
 
   const link = (n: NavItem) => (
     <Link key={n.href} href={n.href} className="db-navlink" aria-current={isActive(n.href, n.exact, n.also) ? 'page' : undefined} onClick={() => setSheet((s) => (s?.type === 'menu' ? null : s))}>
       <n.icon /> <span style={{ flex: 1 }}>{n.label}</span>
       {n.href === '/propman' && urgent > 0 && <span className="db-count">{urgent}</span>}
+      {n.href === '/propman/files' && fileCount > 0 && <span className="db-count">{fileCount}</span>}
     </Link>
   )
 
@@ -229,6 +243,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {sheet?.type === 'add' && (
           <Modal title="Add" onClose={close}>
             <div className="db-quick">
+              <button type="button" className="db-quick-item" onClick={() => receiptInput.current?.click()}>
+                <span className="db-quick-icon"><Camera /></span>
+                <span><b>Snap a receipt</b><span>Photo or PDF. Sort it out later in Files</span></span>
+              </button>
               {QUICK_ADD.map((q) => (
                 <button key={q.id} type="button" className="db-quick-item" onClick={() => runQuick(q.id)}>
                   <span className="db-quick-icon"><q.icon /></span>
@@ -250,6 +268,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Modal>
         )}
 
+        <input ref={receiptInput} type="file" accept="image/*,application/pdf" multiple hidden onChange={(e) => void addReceipt(e.target.files)} />
         {toast && (
           <div className="db-toast" role="status">
             {toast.message}

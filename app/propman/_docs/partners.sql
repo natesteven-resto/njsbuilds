@@ -74,7 +74,8 @@ create policy "partner books edit" on public.books for update to authenticated u
 do $$
 declare t text;
 begin
-  foreach t in array array['properties', 'units', 'loans', 'vendors', 'tenants', 'issues', 'issue_notes', 'transactions', 'reminders', 'letters', 'attachments'] loop
+  foreach t in array array['properties', 'units', 'loans', 'vendors', 'tenants', 'issues', 'issue_notes', 'transactions', 'reminders', 'letters', 'attachments', 'docs'] loop
+    continue when to_regclass('public.' || t) is null;
     execute format('drop policy if exists "partner read" on public.%I', t);
     execute format('create policy "partner read" on public.%I for select to authenticated using (public.can_read_book(book_id))', t);
   end loop;

@@ -184,3 +184,10 @@ Still to do in Phase 2:
 ## Mortgages
 - [x] Fill in a mortgage from a photo or PDF of the monthly statement (api/read-loan).
 - [x] Match your Form 1098: type or read Box 1, and PropMan moves the difference between interest and principal on that year's payments (cash unchanged, one Undo).
+
+## Files
+- Files page (`/propman/files`): every receipt, bill, lease, tax form and repair photo, grouped by property, filtered by year, kind and status, searchable. Each shows **In the books** (with the entries it's on), **Kept** (records only), or **Needs attention**.
+- Add from the Files page, a property's Files card, or **+ → Snap a receipt** (camera on phones). Signed in, `api/read-doc` reads each file: kind, vendor, date, total, items, suggested category, and the property when an address is printed on it.
+- Needs attention: pick money out / money in / just keep it, the property and category, then **Add to the books** (one entry with the file attached). If a bank-imported entry has the same amount within 10 days it offers **Attach** instead, so nothing is counted twice. Undo on every step.
+- Today shows "N files need a few words"; the tax packet lists them as a to-do, sorts receipts into a folder per property, and adds a Records folder (leases, policies, 1098s) by property.
+- Cloud: `docs` table (`_docs/docs.sql`, run once). Until it's run, Files are kept on the device and carried up the first time the account opens after the update.

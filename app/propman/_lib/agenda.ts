@@ -4,12 +4,13 @@
 import { addMonths, daysBetween, fmtDate, monthKey, monthLabel, relDay, today } from './dates'
 import { fmtMoney } from './money'
 import { depositsDue } from './deposits'
+import { needsAttention } from './docs'
 import { loanThisMonth } from './loans'
 import { currentTenant, rentLines, type RentLine } from './reports'
 import type { DB, Issue, Property, Reminder, Tenant, Unit } from './types'
 
 export type AgendaTone = 'urgent' | 'soon' | 'info'
-export type AgendaKind = 'rent' | 'lease' | 'issue' | 'reminder' | 'vacancy' | 'deposit' | 'loan'
+export type AgendaKind = 'rent' | 'lease' | 'issue' | 'reminder' | 'vacancy' | 'deposit' | 'loan' | 'files'
 
 export interface AgendaItem {
   id: string
@@ -171,6 +172,16 @@ export function buildAgenda(db: DB, on: string = today()): AgendaItem[] {
         href: '/propman/properties/' + p.id,
       })
     }
+  }
+
+  // Files waiting for a few words (a receipt with no property yet)
+  const waiting = needsAttention(db)
+  if (waiting) {
+    items.push({
+      id: 'files', kind: 'files', tone: 'soon', date: on, href: '/propman/files',
+      title: waiting === 1 ? '1 file needs a few words' : waiting + ' files need a few words',
+      detail: 'Say which property and what it was for, and it goes in the books.',
+    })
   }
 
   const rank: Record<AgendaTone, number> = { urgent: 0, soon: 1, info: 2 }

@@ -14,7 +14,7 @@ import { getFile } from '../../../_lib/files'
 import { fmtMoney } from '../../../_lib/money'
 import { useDB, useHydrated } from '../../../_lib/store'
 import { buildTaxPacket, type TaxPacket } from '../../../_lib/taxpacket'
-import type { DB } from '../../../_lib/types'
+import { DOC_KINDS, type DB } from '../../../_lib/types'
 
 const dollars = (c: number) => (c / 100).toFixed(2)
 const clean = (s: string) => s.replace(/[\\/:*?"<>|#%]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)
@@ -208,7 +208,7 @@ export default function TaxPacketPage() {
       </div>
 
       <div className="db-help db-noprint">
-        The download has the Schedule E, depreciation, 1099 and transaction spreadsheets (they open in Excel or Google Sheets) and a Receipts folder with every receipt and statement attached to a {year} transaction.
+        The download has the Schedule E, depreciation, 1099 and transaction spreadsheets (they open in Excel or Google Sheets) a Receipts folder with every receipt attached to a {year} transaction, and a Records folder with the year&rsquo;s leases, policies and tax forms, each sorted by property.
       </div>
     </div>
   )
@@ -258,8 +258,9 @@ async function buildZip(db: DB, p: TaxPacket): Promise<Blob> {
         const dot = f.name.lastIndexOf('.')
         const base = clean(t.date + ' ' + (dot > 0 ? f.name.slice(0, dot) : f.name))
         const ext = dot > 0 ? f.name.slice(dot).replace(/[^\w.]/g, '') : ''
-        name = 'Receipts/' + base + ext
-        for (let n = 2; receipts[name]; n++) name = 'Receipts/' + base + ' (' + n + ')' + ext
+        const folder = 'Receipts/' + clean(pr?.name ?? 'Other') + '/'
+        name = folder + base + ext
+        for (let n = 2; receipts[name]; n++) name = folder + base + ' (' + n + ')' + ext
         receipts[name] = new Uint8Array(await f.blob.arrayBuffer())
         fileName.set(id, name)
       }
@@ -268,6 +269,23 @@ async function buildZip(db: DB, p: TaxPacket): Promise<Blob> {
     tx.push([t.date, pr?.name ?? '', pr?.units.find((u) => u.id === t.unitId)?.label ?? '', c.name, c.line && c.pl ? c.line : 'not on Sch E', t.kind, dollars(t.kind === 'income' ? t.amount : -t.amount), t.payee, t.memo, t.account, names.join('; ')])
   }
   add('5 Transactions ' + y + '.csv', tx)
+
+  // Files kept for the records (leases, policies, 1098s, closing papers) from this year, by property.
+  const entered = new Set(db.transactions.flatMap((t) => t.files ?? []))
+  for (const doc of db.docs) {
+    if (entered.has(doc.fileId) || fileName.has(doc.fileId)) continue
+    if (!(doc.read?.date || doc.addedOn).startsWith(String(y))) continue
+    const f = await getFile(doc.fileId)
+    if (!f) continue
+    const dot = f.name.lastIndexOf('.')
+    const ext = dot > 0 ? f.name.slice(dot).replace(/[^\w.]/g, '') : ''
+    const folder = 'Records/' + clean(props.get(doc.propertyId ?? '')?.name ?? 'All properties') + '/' + clean(DOC_KINDS.find((k) => k.id === doc.kind)?.label ?? 'Other') + '/'
+    const base = clean((doc.read?.date || doc.addedOn) + ' ' + (doc.read?.vendor || (dot > 0 ? f.name.slice(0, dot) : f.name)))
+    let name = folder + base + ext
+    for (let n = 2; receipts[name]; n++) name = folder + base + ' (' + n + ')' + ext
+    receipts[name] = new Uint8Array(await f.blob.arrayBuffer())
+    fileName.set(doc.fileId, name)
+  }
 
   const lines = [
     `PropMan tax packet for ${y} — ${db.settings.businessName}`,
@@ -283,7 +301,8 @@ async function buildZip(db: DB, p: TaxPacket): Promise<Blob> {
     '  3 Mortgage interest — check against each lender’s Form 1098.',
     '  4 1099s — vendors you paid $' + (y >= 2026 ? '2,000' : '600') + '+ by check, cash or bank transfer.',
     '  5 Transactions — every ' + y + ' transaction with its category.',
-    '  Receipts — every receipt, bill and manager statement attached to a ' + y + ' transaction.',
+    '  Receipts — every receipt, bill and manager statement attached to a ' + y + ' transaction, in a folder per property.',
+    '  Records — leases, insurance, tax forms and other papers from ' + y + ' kept in Files, by property.',
   ]
   if (p.todo.length) lines.push('', 'Still to check:', ...p.todo.map((t, i) => `  ${i + 1}. ${t.text}`))
   files['README.txt'] = strToU8(lines.join('\r\n'))

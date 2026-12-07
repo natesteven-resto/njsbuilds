@@ -478,3 +478,16 @@ span > .db-cal-dot { margin-right: 4px; }
 .db-company-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .db-company-compact { width: auto; max-width: 55%; margin: 0; padding: 6px 8px; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .db-quick-item[aria-current='true'] { border-color: var(--db-brand); }
+
+/* ── Files ─────────────────────────────────────────────────────── */
+.db-fr { display: grid; gap: 12px; padding: 14px 16px; }
+.db-fr-top { display: flex; gap: 12px; align-items: flex-start; }
+.db-fr-summary { font-size: 13.5px; margin-top: 2px; }
+.db-fr-notes { margin: 0; padding-left: 18px; color: var(--db-muted); font-size: 13px; display: grid; gap: 2px; }
+.db-fr-match { border: 1px solid rgba(52,211,153,0.35); background: rgba(52,211,153,0.07); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; }
+.db-fr-matchrow { display: flex; gap: 10px; align-items: center; }
+.db-fpreview { display: grid; gap: 10px; }
+.db-fpreview img { max-width: 100%; max-height: 60vh; object-fit: contain; border-radius: 10px; background: var(--db-bg2); justify-self: center; }
+.db-fpreview iframe { width: 100%; height: 60vh; border: 0; border-radius: 10px; background: #fff; }
+.db-file-group { display: flex; align-items: center; gap: 8px; padding: 12px 16px 6px; font-weight: 700; }
+@media (hover: hover) and (pointer: fine) { .db-only-touch { display: none !important; } }

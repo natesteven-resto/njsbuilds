@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from 'react'
 import { addMonths } from './dates'
-import { emptyDB, REPEATS, type BankRule, type DB, type Loan, type Issue, type Property, type Reminder, type Settings, type Tenant, type Transaction, type Vendor, type Letter } from './types'
+import { emptyDB, REPEATS, type BankRule, type DB, type Doc, type Loan, type Issue, type Property, type Reminder, type Settings, type Tenant, type Transaction, type Vendor, type Letter } from './types'
 import { buildSample } from './sample'
 
 export const STORAGE_KEY = 'njs:propman:v1'
@@ -67,6 +67,7 @@ function normalize(raw: unknown): DB | null {
     })),
     reminders: Array.isArray(r.reminders) ? r.reminders : [],
     letters: Array.isArray(r.letters) ? r.letters : [],
+    docs: Array.isArray(r.docs) ? r.docs : [],
     settings: { ...base.settings, ...(r.settings ?? {}) },
   }
 }
@@ -244,6 +245,7 @@ export function deleteProperty(id: string) {
     issues: db.issues.filter((i) => i.propertyId !== id),
     reminders: db.reminders.filter((r) => r.propertyId !== id),
     letters: db.letters.filter((l) => db.tenants.some((t) => t.id === l.tenantId && t.propertyId !== id)),
+    docs: db.docs.map((d) => (d.propertyId === id ? { ...d, propertyId: undefined, unitId: undefined } : d)),
   })
 }
 
@@ -524,7 +526,64 @@ export function usedFileIds(from: DB = db): Set<string> {
   const ids = new Set<string>()
   for (const t of from.transactions) for (const f of t.files ?? []) ids.add(f)
   for (const i of from.issues) for (const f of i.files ?? []) ids.add(f)
+  for (const d of from.docs) ids.add(d.fileId)
   return ids
+}
+
+// Files
+
+export function addDocs(docs: Omit<Doc, 'id' | 'createdAt'>[]): Doc[] {
+  const now = Date.now()
+  const added = docs.map((d, i): Doc => ({ ...d, id: uid(), createdAt: now + i }))
+  set({ ...db, docs: [...db.docs, ...added] })
+  return added
+}
+
+export function updateDoc(id: string, patch: Partial<Doc>) {
+  set({ ...db, docs: db.docs.map((d) => (d.id === id ? { ...d, ...patch, id } : d)) })
+}
+
+/** Take a file out of Files. Entries keep their copy of the receipt unless `detach`. */
+export function deleteDoc(id: string, detach = false): Doc | undefined {
+  const doc = db.docs.find((d) => d.id === id)
+  if (!doc) return undefined
+  set({
+    ...db,
+    docs: db.docs.filter((d) => d.id !== id),
+    transactions: detach ? db.transactions.map((t) => (t.files?.includes(doc.fileId) ? { ...t, files: t.files.filter((f) => f !== doc.fileId), updatedAt: Date.now() } : t)) : db.transactions,
+  })
+  return doc
+}
+
+export function restoreDoc(doc: Doc) {
+  set({ ...db, docs: [...db.docs, doc] })
+}
+
+/** Put a file in the books: add a new entry carrying it, or attach it to an entry that's already there. */
+export function enterDoc(docId: string, docPatch: Partial<Doc>, entry: { add?: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>; attachTo?: string; patch?: Partial<Transaction> }): Transaction | undefined {
+  const doc = db.docs.find((d) => d.id === docId)
+  if (!doc) return undefined
+  const now = Date.now()
+  const added: Transaction | undefined = entry.add ? { ...entry.add, files: [...(entry.add.files ?? []), doc.fileId], id: uid(), createdAt: now, updatedAt: now } : undefined
+  set({
+    ...db,
+    docs: db.docs.map((d) => (d.id === docId ? { ...d, ...docPatch, noEntry: undefined, id: d.id } : d)),
+    transactions: [
+      ...db.transactions.map((t) => (t.id === entry.attachTo ? { ...t, ...entry.patch, files: [...(t.files ?? []).filter((f) => f !== doc.fileId), doc.fileId], id: t.id, updatedAt: now } : t)),
+      ...(added ? [added] : []),
+    ],
+    settings: added ? { ...db.settings, lastPropertyId: added.propertyId, lastAccount: added.account || db.settings.lastAccount } : db.settings,
+  })
+  return added ?? db.transactions.find((t) => t.id === entry.attachTo)
+}
+
+/** Undo enterDoc: drop the added entry, or take the file back off the existing one. */
+export function unenterDoc(doc: Doc, tx: Transaction, wasAdded: boolean) {
+  set({
+    ...db,
+    docs: db.docs.map((d) => (d.id === doc.id ? doc : d)),
+    transactions: wasAdded ? db.transactions.filter((t) => t.id !== tx.id) : db.transactions.map((t) => (t.id === tx.id ? tx : t)),
+  })
 }
 
 export function resetDB() {

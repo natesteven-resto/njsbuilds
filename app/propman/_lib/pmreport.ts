@@ -9,6 +9,7 @@ import { addDays } from './dates'
 import { currentTenant } from './reports'
 import type { ReadReportRequest, ReportLine, ReportProperty, ReportResult } from './pmreport-schema'
 import type { LoanResult, ReadLoanRequest } from './loanread-schema'
+import type { DocProperty, DocResult, ReadDocRequest } from './docread-schema'
 import type { DB, Transaction } from './types'
 
 // Vercel takes request bodies up to 4.5 MB; base64 adds a third.
@@ -293,6 +294,27 @@ export async function readLoanDoc(file: File, today: string): Promise<{ result: 
   }
   const json = await res.json().catch(() => null) as { result?: LoanResult; error?: string } | null
   if (res.status === 413) return { error: 'That file is too big to send. Try a smaller PDF or a photo of the first page.' }
+  if (!res.ok || !json?.result) return { error: json?.error ?? 'Something went wrong reading it (' + res.status + ').' }
+  return { result: json.result }
+}
+
+/** Read one file for Files: what it is, who from, date, total, and how it goes in the books. */
+export async function readDocFile(file: File | Blob, name: string, db: DB, today: string): Promise<{ result: DocResult } | { error: string }> {
+  const prepared = await prepareFile(file instanceof File ? file : new File([file], name, { type: file.type }))
+  if ('error' in prepared) return prepared
+  const properties: DocProperty[] = db.properties.filter((p) => !p.archived).map((p) => ({ id: p.id, name: p.name, address: p.address, city: p.city }))
+  let res: Response
+  try {
+    res = await fetch('/propman/api/read-doc', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...prepared, properties, today } satisfies ReadDocRequest),
+    })
+  } catch {
+    return { error: 'Couldn’t reach PropMan. Check your connection and try again.' }
+  }
+  const json = await res.json().catch(() => null) as { result?: DocResult; error?: string } | null
+  if (res.status === 413) return { error: 'That file is too big to read. Try a photo of the first page.' }
   if (!res.ok || !json?.result) return { error: json?.error ?? 'Something went wrong reading it (' + res.status + ').' }
   return { result: json.result }
 }

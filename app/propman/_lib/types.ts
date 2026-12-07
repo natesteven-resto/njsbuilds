@@ -286,6 +286,56 @@ export const VENDOR_TRADES: { id: VendorTrade; label: string }[] = [
   { id: 'other', label: 'Other' },
 ]
 
+export type DocKind = 'receipt' | 'bill' | 'statement' | 'tax_form' | 'lease' | 'insurance' | 'closing' | 'photo' | 'other'
+
+export const DOC_KINDS: { id: DocKind; label: string; hint: string }[] = [
+  { id: 'receipt', label: 'Receipt', hint: 'Home Depot, Lowe’s, a contractor' },
+  { id: 'bill', label: 'Bill or invoice', hint: 'Utilities, HOA, property tax' },
+  { id: 'statement', label: 'Statement', hint: 'Bank, mortgage or manager' },
+  { id: 'tax_form', label: 'Tax form', hint: '1098, 1099, W-9' },
+  { id: 'lease', label: 'Lease', hint: 'Signed leases and addendums' },
+  { id: 'insurance', label: 'Insurance', hint: 'Policies and declarations' },
+  { id: 'closing', label: 'Purchase or closing', hint: 'Closing statement, deed, appraisal' },
+  { id: 'photo', label: 'Photo', hint: 'Condition and repair photos' },
+  { id: 'other', label: 'Other', hint: '' },
+]
+
+/** What the reader found on a file (signed-in only). Money in cents. */
+export interface DocRead {
+  vendor: string
+  /** YYYY-MM-DD printed on it, or empty. */
+  date: string
+  total?: number
+  /** One line: "Lumber, deck screws and exterior paint". */
+  summary: string
+  items: string[]
+  /** expense / income to record in the books; none = nothing to enter (a lease, a policy, a 1098). */
+  direction: 'expense' | 'income' | 'none'
+  categoryId?: string
+  confidence: 'high' | 'medium' | 'low'
+  why?: string
+  /** Address printed on it (service address, property on a bill). */
+  addressSeen?: string
+  notes: string[]
+}
+
+/** A file kept in Files: a receipt, bill, lease, tax form… Entered = a transaction carries its file. */
+export interface Doc {
+  id: string
+  fileId: string
+  name: string
+  kind: DocKind
+  propertyId?: string
+  unitId?: string
+  /** YYYY-MM-DD it was added. */
+  addedOn: string
+  read?: DocRead
+  /** Kept for the records only; nothing to put in the books. */
+  noEntry?: boolean
+  note?: string
+  createdAt: number
+}
+
 export interface DB {
   version: 2
   properties: Property[]
@@ -296,6 +346,7 @@ export interface DB {
   issues: Issue[]
   reminders: Reminder[]
   letters: Letter[]
+  docs: Doc[]
   settings: Settings
 }
 
@@ -323,6 +374,7 @@ export function emptyDB(): DB {
     issues: [],
     reminders: [],
     letters: [],
+    docs: [],
     settings: { businessName: 'My Rentals', accounts: ['Checking', 'Credit card', 'Cash'], graceDays: 5, lateFee: { mode: 'none', value: 0 }, depositReturnDays: 30 },
   }
 }

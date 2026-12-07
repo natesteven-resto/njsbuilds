@@ -1,6 +1,7 @@
 // The year-end tax packet: everything a tax preparer asks for, worked out from the books.
 
 import { categoryById } from './categories'
+import { needsAttention } from './docs'
 import { depreciationByProperty, missingSetup, type PropertyDepreciation } from './depreciation'
 import { interestForYear } from './loans'
 import { buildScheduleE, type ScheduleEReport } from './reports'
@@ -71,6 +72,8 @@ export function buildTaxPacket(db: DB, year: number): TaxPacket {
   for (const m of managers) todo.push({ text: `${m.name} will send a year-end statement and usually a 1099-MISC for the rent they collected (${money(m.rent)} in your books). Check that they match.` })
   for (const v of vendors1099) if (!v.vendor.w9) todo.push({ text: `Get a W-9 from ${v.vendor.name} — you owe them a 1099-NEC for ${money(v.reportable)}.`, href: '/propman/vendors/' + v.vendor.id })
   if (vendors1099.length) todo.push({ text: `File ${vendors1099.length === 1 ? 'the 1099-NEC' : 'the ' + vendors1099.length + ' 1099-NECs'} and send copies to the vendors by January 31, ${year + 1}.` })
+  const waiting = needsAttention(db)
+  if (waiting) todo.push({ text: `${waiting} file${waiting === 1 ? '' : 's'} in Files still need${waiting === 1 ? 's' : ''} a property and a category before ${waiting === 1 ? 'it counts' : 'they count'}.`, href: '/propman/files' })
   const other = transactions.filter((t) => t.categoryId === 'other_expense' || t.categoryId === 'other_income').length
   if (other) todo.push({ text: `${other} transaction${other === 1 ? ' is' : 's are'} coded “Other”. Give them a real category if you can.`, href: '/propman/transactions' })
 

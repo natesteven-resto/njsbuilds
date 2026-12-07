@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
-import { BellRing, CalendarClock, Check, CheckCircle2, ChevronRight, DoorOpen, PenLine, FileClock, Landmark, PiggyBank, Plus, Wallet, Wrench, type LucideIcon } from 'lucide-react'
+import { BellRing, CalendarClock, Check, CheckCircle2, ChevronRight, DoorOpen, PenLine, FileClock, Landmark, PiggyBank, Plus, Wallet, Wrench, type LucideIcon, FolderOpen } from 'lucide-react'
 import { EmptyState } from '../_components/EmptyState'
 import { useUI } from '../_components/ui'
 import { buildAgenda, upcoming, type AgendaItem, type AgendaKind } from '../_lib/agenda'
@@ -12,7 +12,7 @@ import { fmtMoney, pct } from '../_lib/money'
 import { occupancy, rentStatus } from '../_lib/reports'
 import { completeReminder, setFeeWaived, undoCompleteReminder, useDB, useHydrated } from '../_lib/store'
 
-const ICONS: Record<AgendaKind, LucideIcon> = { rent: Wallet, lease: FileClock, issue: Wrench, reminder: BellRing, vacancy: DoorOpen, deposit: PiggyBank, loan: Landmark }
+const ICONS: Record<AgendaKind, LucideIcon> = { rent: Wallet, lease: FileClock, issue: Wrench, reminder: BellRing, vacancy: DoorOpen, deposit: PiggyBank, loan: Landmark, files: FolderOpen }
 
 function greeting(): string {
   const h = new Date().getHours()
