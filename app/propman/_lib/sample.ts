@@ -176,6 +176,11 @@ export function buildSample(): DB {
       body: 'Welcome home, Priya!\n\nHere\u2019s what you need to know about 2290 Riverside Blvd, #2:\n\n  \u2022 Rent: $895.00, due on the 1st of each month.\n  \u2022 How to pay: Zelle to rent@sampleportfolio.example, or a check to the office.\n  \u2022 Repairs: call or text me at (316) 555-0100.\n\nBest,\nSample Portfolio LLC\n(316) 555-0100',
     }],
     docs: [],
+    trips: [
+      { id: 'tr_1', date: addDays(t0, -2), propertyId: maple.id, miles: 14, purpose: 'Looked at the leaking dishwasher', createdAt: now },
+      { id: 'tr_2', date: addDays(t0, -12), propertyId: oak.id, miles: 22, purpose: 'Supply run and gutter check', createdAt: now },
+      { id: 'tr_3', date: addDays(t0, -30), propertyId: river.id, miles: 18, purpose: 'Showing', createdAt: now },
+    ],
     settings: { businessName: 'Sample Portfolio LLC', contactPhone: '(316) 555-0100', payInstructions: 'Zelle to rent@sampleportfolio.example, or a check to the office.', accounts: ['Checking', 'Credit card', 'Cash'], lastPropertyId: maple.id, lastAccount: 'Checking', graceDays: 5, lateFee: { mode: 'flat', value: 5000 }, depositReturnDays: 30 },
   }
 }

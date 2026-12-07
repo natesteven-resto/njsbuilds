@@ -1,8 +1,8 @@
 'use client'
 
 import { useSyncExternalStore } from 'react'
-import { addMonths } from './dates'
-import { emptyDB, REPEATS, type BankRule, type DB, type Doc, type Loan, type Issue, type Property, type Reminder, type Settings, type Tenant, type Transaction, type Vendor, type Letter } from './types'
+import { addMonths, today } from './dates'
+import { emptyDB, REPEATS, type BankRule, type DB, type Doc, type Loan, type Issue, type Property, type Reminder, type Settings, type Tenant, type Transaction, type Trip, type Vendor, type Letter } from './types'
 import { buildSample } from './sample'
 
 export const STORAGE_KEY = 'njs:propman:v1'
@@ -68,6 +68,7 @@ function normalize(raw: unknown): DB | null {
     reminders: Array.isArray(r.reminders) ? r.reminders : [],
     letters: Array.isArray(r.letters) ? r.letters : [],
     docs: Array.isArray(r.docs) ? r.docs : [],
+    trips: Array.isArray(r.trips) ? r.trips : [],
     settings: { ...base.settings, ...(r.settings ?? {}) },
   }
 }
@@ -246,6 +247,7 @@ export function deleteProperty(id: string) {
     reminders: db.reminders.filter((r) => r.propertyId !== id),
     letters: db.letters.filter((l) => db.tenants.some((t) => t.id === l.tenantId && t.propertyId !== id)),
     docs: db.docs.map((d) => (d.propertyId === id ? { ...d, propertyId: undefined, unitId: undefined } : d)),
+    trips: db.trips.filter((t) => t.propertyId !== id),
   })
 }
 
@@ -532,10 +534,11 @@ export function usedFileIds(from: DB = db): Set<string> {
 
 // Files
 
-export function addDocs(docs: Omit<Doc, 'id' | 'createdAt'>[]): Doc[] {
+export function addDocs(docs: (Omit<Doc, 'id' | 'createdAt'> & { id?: string })[]): Doc[] {
   const now = Date.now()
-  const added = docs.map((d, i): Doc => ({ ...d, id: uid(), createdAt: now + i }))
-  set({ ...db, docs: [...db.docs, ...added] })
+  const have = new Set(db.docs.map((d) => d.id))
+  const added = docs.filter((d) => !d.id || !have.has(d.id)).map((d, i): Doc => ({ ...d, id: d.id || uid(), createdAt: now + i }))
+  if (added.length) set({ ...db, docs: [...db.docs, ...added] })
   return added
 }
 
@@ -560,30 +563,82 @@ export function restoreDoc(doc: Doc) {
 }
 
 /** Put a file in the books: add a new entry carrying it, or attach it to an entry that's already there. */
-export function enterDoc(docId: string, docPatch: Partial<Doc>, entry: { add?: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>; attachTo?: string; patch?: Partial<Transaction> }): Transaction | undefined {
+type NewTx = Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>
+
+/** What entering a file changed, so it can be undone. */
+export interface Entered { doc: Doc; added: Transaction[]; attachedBefore?: Transaction }
+
+/**
+ * Put a file in the books: add new entries carrying it (several when it's split between properties),
+ * and/or attach it to an entry already there (a bank import of the same purchase), changing that entry by `patch`.
+ */
+export function enterDoc(docId: string, docPatch: Partial<Doc>, entry: { adds?: NewTx[]; attachTo?: string; patch?: Partial<Transaction> }): Entered | undefined {
   const doc = db.docs.find((d) => d.id === docId)
   if (!doc) return undefined
   const now = Date.now()
-  const added: Transaction | undefined = entry.add ? { ...entry.add, files: [...(entry.add.files ?? []), doc.fileId], id: uid(), createdAt: now, updatedAt: now } : undefined
+  const added = (entry.adds ?? []).map((t, i): Transaction => ({ ...t, files: [...(t.files ?? []).filter((f) => f !== doc.fileId), doc.fileId], id: uid(), createdAt: now + i, updatedAt: now + i }))
+  const attachedBefore = entry.attachTo ? db.transactions.find((t) => t.id === entry.attachTo) : undefined
   set({
     ...db,
     docs: db.docs.map((d) => (d.id === docId ? { ...d, ...docPatch, noEntry: undefined, id: d.id } : d)),
     transactions: [
       ...db.transactions.map((t) => (t.id === entry.attachTo ? { ...t, ...entry.patch, files: [...(t.files ?? []).filter((f) => f !== doc.fileId), doc.fileId], id: t.id, updatedAt: now } : t)),
-      ...(added ? [added] : []),
+      ...added,
     ],
-    settings: added ? { ...db.settings, lastPropertyId: added.propertyId, lastAccount: added.account || db.settings.lastAccount } : db.settings,
+    settings: added.length ? { ...db.settings, lastPropertyId: added[0].propertyId, lastAccount: added[0].account || db.settings.lastAccount } : db.settings,
   })
-  return added ?? db.transactions.find((t) => t.id === entry.attachTo)
+  return { doc, added, attachedBefore }
 }
 
-/** Undo enterDoc: drop the added entry, or take the file back off the existing one. */
-export function unenterDoc(doc: Doc, tx: Transaction, wasAdded: boolean) {
+export function unenterDoc(e: Entered) {
+  const gone = new Set(e.added.map((t) => t.id))
   set({
     ...db,
-    docs: db.docs.map((d) => (d.id === doc.id ? doc : d)),
-    transactions: wasAdded ? db.transactions.filter((t) => t.id !== tx.id) : db.transactions.map((t) => (t.id === tx.id ? tx : t)),
+    docs: db.docs.map((d) => (d.id === e.doc.id ? e.doc : d)),
+    transactions: db.transactions.filter((t) => !gone.has(t.id)).map((t) => (t.id === e.attachedBefore?.id ? e.attachedBefore : t)),
   })
+}
+
+/** Attach a newly saved receipt to an entry that was missing one, and list it in Files. */
+export function attachReceipt(txId: string, fileId: string, name: string): Doc | undefined {
+  const t = db.transactions.find((x) => x.id === txId)
+  if (!t) return undefined
+  const now = Date.now()
+  const doc: Doc = { id: uid(), fileId, name, kind: 'receipt', propertyId: t.propertyId, unitId: t.unitId, addedOn: today(), createdAt: now }
+  set({
+    ...db,
+    docs: [...db.docs, doc],
+    transactions: db.transactions.map((x) => (x.id === txId ? { ...x, files: [...(x.files ?? []), fileId], updatedAt: now } : x)),
+  })
+  return doc
+}
+
+/** "There's no receipt for this one": stop listing it as missing (or list it again). */
+export function setNoReceipt(txId: string, none: boolean) {
+  const cur = (db.settings.noReceipt ?? []).filter((id) => id !== txId && db.transactions.some((t) => t.id === id))
+  set({ ...db, settings: { ...db.settings, noReceipt: none ? [...cur, txId] : cur } })
+}
+
+// Mileage
+
+export function addTrip(t: Omit<Trip, 'id' | 'createdAt'>): Trip {
+  const trip: Trip = { ...t, id: uid(), createdAt: Date.now() }
+  set({ ...db, trips: [...db.trips, trip] })
+  return trip
+}
+
+export function updateTrip(id: string, patch: Partial<Trip>) {
+  set({ ...db, trips: db.trips.map((t) => (t.id === id ? { ...t, ...patch, id } : t)) })
+}
+
+export function deleteTrip(id: string): Trip | undefined {
+  const t = db.trips.find((x) => x.id === id)
+  if (t) set({ ...db, trips: db.trips.filter((x) => x.id !== id) })
+  return t
+}
+
+export function restoreTrip(t: Trip) {
+  if (!db.trips.some((x) => x.id === t.id)) set({ ...db, trips: [...db.trips, t] })
 }
 
 export function resetDB() {

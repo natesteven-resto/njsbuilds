@@ -11,6 +11,7 @@ import { categoryById } from '../../../_lib/categories'
 import { toCSV } from '../../../_lib/csv'
 import { fmtDate, today } from '../../../_lib/dates'
 import { getFile } from '../../../_lib/files'
+import { mileRate, tripValue } from '../../../_lib/mileage'
 import { fmtMoney } from '../../../_lib/money'
 import { useDB, useHydrated } from '../../../_lib/store'
 import { buildTaxPacket, type TaxPacket } from '../../../_lib/taxpacket'
@@ -208,7 +209,7 @@ export default function TaxPacketPage() {
       </div>
 
       <div className="db-help db-noprint">
-        The download has the Schedule E, depreciation, 1099 and transaction spreadsheets (they open in Excel or Google Sheets) a Receipts folder with every receipt attached to a {year} transaction, and a Records folder with the year&rsquo;s leases, policies and tax forms, each sorted by property.
+        The download has the Schedule E, depreciation, 1099, transaction and mileage spreadsheets (they open in Excel or Google Sheets), a Receipts folder with every receipt attached to a {year} transaction, and a Records folder with the year&rsquo;s leases, policies and tax forms, each sorted by property.
       </div>
     </div>
   )
@@ -270,6 +271,15 @@ async function buildZip(db: DB, p: TaxPacket): Promise<Blob> {
   }
   add('5 Transactions ' + y + '.csv', tx)
 
+  const trips = db.trips.filter((t) => t.date.startsWith(String(y))).sort((a, b) => a.date.localeCompare(b.date))
+  if (trips.length) {
+    const rate = mileRate(y)
+    const m: (string | number)[][] = [['Mileage log ' + y + ' (IRS standard rate ' + rate + '¢ a mile, Schedule E line 6)'], ['Date', 'Property', 'Miles', 'Purpose', 'Deduction']]
+    for (const t of trips) m.push([t.date, props.get(t.propertyId)?.name ?? '', t.miles, t.purpose, dollars(tripValue(t))])
+    m.push(['Total', '', trips.reduce((a, t) => a + t.miles, 0), trips.length + ' trips', dollars(trips.reduce((a, t) => a + tripValue(t), 0))])
+    add('6 Mileage ' + y + '.csv', m)
+  }
+
   // Files kept for the records (leases, policies, 1098s, closing papers) from this year, by property.
   const entered = new Set(db.transactions.flatMap((t) => t.files ?? []))
   for (const doc of db.docs) {
@@ -301,6 +311,7 @@ async function buildZip(db: DB, p: TaxPacket): Promise<Blob> {
     '  3 Mortgage interest — check against each lender’s Form 1098.',
     '  4 1099s — vendors you paid $' + (y >= 2026 ? '2,000' : '600') + '+ by check, cash or bank transfer.',
     '  5 Transactions — every ' + y + ' transaction with its category.',
+    ...(trips.length ? ['  6 Mileage — each drive for the rentals, at the IRS rate (included in line 6).'] : []),
     '  Receipts — every receipt, bill and manager statement attached to a ' + y + ' transaction, in a folder per property.',
     '  Records — leases, insurance, tax forms and other papers from ' + y + ' kept in Files, by property.',
   ]

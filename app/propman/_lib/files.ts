@@ -84,10 +84,12 @@ async function shrink(file: File): Promise<Blob> {
 }
 
 /** Save a picked file. Images are shrunk; anything else must be an image or PDF under MAX_BYTES. */
-export async function saveFile(file: File): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+export async function saveFile(file: File, opts: { allowText?: boolean } = {}): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   const isImage = file.type.startsWith('image/')
   const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name)
-  if (!isImage && !isPdf) return { ok: false, error: file.name + ' isn’t a photo or PDF.' }
+  // Emailed receipts with no attachment arrive as the email itself (HTML or plain text).
+  const isText = !!opts.allowText && (file.type === 'text/html' || file.type === 'text/plain')
+  if (!isImage && !isPdf && !isText) return { ok: false, error: file.name + ' isn’t a photo or PDF.' }
   const blob = isImage ? await shrink(file) : file
   if (blob.size > MAX_BYTES) return { ok: false, error: file.name + ' is too big (over 15 MB).' }
   const rec: StoredFile = {

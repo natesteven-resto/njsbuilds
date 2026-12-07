@@ -37,7 +37,8 @@ export function fileItems(db: DB): FileItem[] {
     out.push({
       key: doc.id, fileId: doc.fileId, doc, kind: doc.kind,
       title: doc.read?.vendor || first?.payee || doc.name.replace(/\.[a-z0-9]+$/i, ''),
-      propertyId: doc.propertyId ?? first?.propertyId,
+      // A receipt split between properties belongs to all of them.
+      propertyId: doc.propertyId ?? (new Set(entries.map((t) => t.propertyId)).size === 1 ? first.propertyId : undefined),
       date: doc.read?.date || first?.date || doc.addedOn,
       status: entries.length ? 'entered' : doc.noEntry ? 'kept' : 'attention',
       entries, summary: doc.read?.summary ?? '',

@@ -3,11 +3,12 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BellRing, Building2, Camera, ChartColumn, DoorOpen, FolderOpen, Menu, Plus, Receipt, Settings, Sun, Upload, Users, Wallet, Wrench, type LucideIcon } from 'lucide-react'
+import { BellRing, Building2, Camera, Car, ChartColumn, DoorOpen, FolderOpen, Menu, Plus, Receipt, Settings, Sun, Upload, Users, Wallet, Wrench, type LucideIcon } from 'lucide-react'
 import { buildAgenda } from '../_lib/agenda'
 import { addFiles } from '../_lib/docintake'
 import { needsAttention } from '../_lib/docs'
 import { startCloud, useCloudStatus } from '../_lib/cloud'
+import { useInboxPull } from '../_lib/inbox'
 import { rentPayeeFixes } from '../_lib/pmreport'
 import { loadSampleIfEmpty, onBlockedWrite, patchTransactions, useDB } from '../_lib/store'
 import type { Issue, LetterKind, Reminder, Tenant, Transaction } from '../_lib/types'
@@ -18,6 +19,7 @@ import { Modal } from './Modal'
 import { ReminderForm } from './ReminderForm'
 import { TenantForm } from './TenantForm'
 import { TransactionForm } from './TransactionForm'
+import { TripForm } from './TripForm'
 import { UIContext, type IssuePrefill, type ReminderPrefill, type TenantPrefill, type TxPrefill, type UIApi } from './ui'
 
 interface NavItem { href: string; label: string; icon: LucideIcon; exact?: boolean; also?: string[] }
@@ -31,6 +33,7 @@ const NAV_MAIN: NavItem[] = [
 const NAV_BOOKS: NavItem[] = [
   { href: '/propman/books', label: 'Money', icon: Wallet, also: ['/propman/transactions', '/propman/cashflow'] },
   { href: '/propman/files', label: 'Files', icon: FolderOpen },
+  { href: '/propman/mileage', label: 'Mileage', icon: Car },
   { href: '/propman/import', label: 'Import', icon: Upload },
   { href: '/propman/reports', label: 'Reports', icon: ChartColumn },
 ]
@@ -50,6 +53,7 @@ type Sheet =
   | { type: 'issue'; edit?: Issue; prefill?: IssuePrefill }
   | { type: 'reminder'; edit?: Reminder; prefill?: ReminderPrefill }
   | { type: 'letter'; tenantId: string; kind?: LetterKind; issueId?: string }
+  | { type: 'trip' }
   | { type: 'add' }
   | { type: 'menu' }
   | null
@@ -82,6 +86,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     openLetter: (o) => setSheet({ type: 'letter', ...o }),
     toast: (message, action) => { if (Date.now() - blockedAt.current > 1500) showToast(message, action) },
   }), [showToast])
+
+  // Receipts emailed in: move them into Files while the app is open.
+  const onMailed = useCallback((n: number) => {
+    showToast(n === 1 ? 'An emailed receipt arrived in Files' : n + ' emailed files arrived in Files', { label: 'Open', onClick: () => router.push('/propman/files') })
+  }, [showToast, router])
+  useInboxPull(onMailed)
 
   // Accounts: load the signed-in landlord's books from the cloud (no-op when accounts aren't set up).
   useEffect(() => { void startCloud() }, [])
@@ -238,6 +248,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {sheet?.type === 'tx' && <TransactionForm edit={sheet.edit} prefill={sheet.prefill} onClose={close} />}
         {sheet?.type === 'tenant' && <TenantForm edit={sheet.edit} prefill={sheet.prefill} onClose={close} />}
         {sheet?.type === 'issue' && <IssueForm edit={sheet.edit} prefill={sheet.prefill} onClose={close} />}
+        {sheet?.type === 'trip' && <TripForm onClose={close} />}
         {sheet?.type === 'reminder' && <ReminderForm edit={sheet.edit} prefill={sheet.prefill} onClose={close} />}
         {sheet?.type === 'letter' && <LetterSheet tenantId={sheet.tenantId} kind={sheet.kind} issueId={sheet.issueId} onClose={close} />}
         {sheet?.type === 'add' && (
@@ -246,6 +257,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <button type="button" className="db-quick-item" onClick={() => receiptInput.current?.click()}>
                 <span className="db-quick-icon"><Camera /></span>
                 <span><b>Snap a receipt</b><span>Photo or PDF. Sort it out later in Files</span></span>
+              </button>
+              <button type="button" className="db-quick-item" onClick={() => setSheet({ type: 'trip' })}>
+                <span className="db-quick-icon"><Car /></span>
+                <span><b>Log a drive</b><span>Miles to a property, deducted at the IRS rate</span></span>
               </button>
               {QUICK_ADD.map((q) => (
                 <button key={q.id} type="button" className="db-quick-item" onClick={() => runQuick(q.id)}>

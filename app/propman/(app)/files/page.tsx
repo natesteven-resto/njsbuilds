@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import { FolderOpen, Search } from 'lucide-react'
 import { EmptyState } from '../../_components/EmptyState'
-import { AddFiles, FileDetail, FileReview, FileRow, kindLabel } from '../../_components/Files'
+import { AddFiles, FileDetail, FileReview, FileRow, InboxCard, kindLabel, MissingReceipts } from '../../_components/Files'
 import { filesNeedUpdate, useCloudStatus } from '../../_lib/cloud'
 import { fileItems, type FileItem } from '../../_lib/docs'
 import { useDB, useHydrated } from '../../_lib/store'
@@ -66,6 +66,7 @@ export default function FilesPage() {
       )}
 
       <AddFiles />
+      <InboxCard />
 
       {attention.length > 0 && (
         <section style={{ display: 'grid', gap: 10 }}>
@@ -74,6 +75,8 @@ export default function FilesPage() {
           {attention.map((d) => <FileReview key={d.id} doc={d} db={db} />)}
         </section>
       )}
+
+      <MissingReceipts db={db} />
 
       <section style={{ display: 'grid', gap: 10 }}>
         <h2 className="db-h2">All files</h2>

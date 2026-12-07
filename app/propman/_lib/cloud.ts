@@ -10,7 +10,7 @@ import { useSyncExternalStore } from 'react'
 import { getPropManConfig } from '@/lib/propman-config'
 import { startFileSync, stopFileSync } from './filesync'
 import { applyFromCloud, enterCloud, getDB, leaveCloud, readCloudCache, setReadOnly } from './store'
-import { emptyDB, type BankRule, type DB, type Doc, type DocRead, type ForecastSettings, type LateFee, type Issue, type IssueNote, type Loan, type Property, type Reminder, type Tenant, type Transaction, type Vendor, type Letter } from './types'
+import { emptyDB, type BankRule, type DB, type Doc, type DocRead, type ForecastSettings, type LateFee, type Issue, type IssueNote, type Loan, type Property, type Reminder, type Tenant, type Transaction, type Trip, type Vendor, type Letter } from './types'
 
 // ── Client ──────────────────────────────────────────────────────
 
@@ -53,7 +53,9 @@ export function useCloudStatus(): CloudStatus {
 // ── Rows ────────────────────────────────────────────────────────
 
 type Row = Record<string, unknown> & { id: string }
-const TABLES = ['properties', 'units', 'loans', 'vendors', 'tenants', 'issues', 'transactions', 'issue_notes', 'reminders', 'letters', 'docs'] as const
+const TABLES = ['properties', 'units', 'loans', 'vendors', 'tenants', 'issues', 'transactions', 'issue_notes', 'reminders', 'letters', 'docs', 'trips'] as const
+/** Tables added after launch: until the account's database has them, their rows stay on this device. */
+const OPTIONAL = new Set<string>(['docs', 'trips'])
 type Table = (typeof TABLES)[number]
 type Rows = Record<Table, Row[]>
 
@@ -111,6 +113,9 @@ export function toRows(db: DB, bookId: string): Rows {
       id: x.id, book_id: bookId, file_id: x.fileId, name: x.name, kind: x.kind, property_id: n(x.propertyId), unit_id: n(x.unitId),
       added_on: x.addedOn, read: x.read ?? null, no_entry: !!x.noEntry, note: x.note ?? '', created_at: iso(x.createdAt),
     })),
+    trips: db.trips.map((t) => ({
+      id: t.id, book_id: bookId, property_id: t.propertyId, date: t.date, miles: t.miles, purpose: t.purpose, created_at: iso(t.createdAt),
+    })),
   }
 }
 
@@ -123,7 +128,11 @@ interface BookRow {
   id: string; business_name: string; accounts: string[]; grace_days: number; bank_rules?: BankRule[] | null
   late_fee_mode?: LateFee['mode'] | null; late_fee_value?: number | string | null; deposit_return_days?: number | null
   contact_phone?: string | null; pay_instructions?: string | null; forecast?: ForecastSettings | Record<string, never> | null
+  /** Smaller settings kept together (added later; missing until the account's database is updated). */
+  prefs?: Prefs | null
 }
+
+interface Prefs { noReceipt?: string[] }
 
 export function fromRows(rows: Rows, book: BookRow, prev: DB): DB {
   const units = new Map<string, Row[]>()
@@ -180,17 +189,21 @@ export function fromRows(rows: Rows, book: BookRow, prev: DB): DB {
     due: d(r.due) ?? '', repeat: r.repeat as Reminder['repeat'], notes: r.notes as string, completed: ((r.completed as string[]) ?? []).map((x) => x.slice(0, 10)),
     createdAt: ms(r.created_at),
   }))
-  const docs: Doc[] = docsMissing ? prev.docs : rows.docs.map((x) => ({
+  const docs: Doc[] = missing.has('docs') ? prev.docs : rows.docs.map((x) => ({
     id: x.id, fileId: x.file_id as string, name: x.name as string, kind: x.kind as Doc['kind'], propertyId: (x.property_id as string | null) ?? undefined,
     unitId: (x.unit_id as string | null) ?? undefined, addedOn: d(x.added_on) ?? '', read: (x.read as DocRead | null) ?? undefined,
     noEntry: x.no_entry ? true : undefined, note: (x.note as string | null) || undefined, createdAt: ms(x.created_at),
   }))
+  const trips: Trip[] = missing.has('trips') ? prev.trips : rows.trips.map((t) => ({
+    id: t.id, date: d(t.date) ?? '', propertyId: t.property_id as string, miles: Number(t.miles), purpose: (t.purpose as string | null) ?? '', createdAt: ms(t.created_at),
+  }))
   return {
-    version: 2, properties, loans, vendors, tenants, transactions, issues, reminders, letters, docs,
+    version: 2, properties, loans, vendors, tenants, transactions, issues, reminders, letters, docs, trips,
     settings: { ...prev.settings, businessName: book.business_name, accounts: book.accounts, graceDays: book.grace_days, bankRules: book.bank_rules ?? [],
       lateFee: { mode: book.late_fee_mode ?? 'none', value: Number(book.late_fee_value ?? 0) }, depositReturnDays: book.deposit_return_days ?? 30,
       contactPhone: book.contact_phone || undefined, payInstructions: book.pay_instructions || undefined,
-      forecast: book.forecast && 'startDate' in book.forecast ? (book.forecast as ForecastSettings) : prev.settings.forecast },
+      forecast: book.forecast && 'startDate' in book.forecast ? (book.forecast as ForecastSettings) : prev.settings.forecast,
+      noReceipt: prefsMissing ? prev.settings.noReceipt : book.prefs?.noReceipt ?? [] },
   }
 }
 
@@ -203,10 +216,10 @@ async function fetchRows(sb: SupabaseClient, bookId: string): Promise<Rows> {
     // Page through in 1000-row chunks (PostgREST default cap).
     for (let from = 0; ; from += 1000) {
       const { data, error } = await sb.from(t).select('*').eq('book_id', bookId).range(from, from + 999)
-      // Files need a one-time database update; until then they stay on this device.
-      if (error && t === 'docs' && /docs|schema cache|does not exist/i.test(error.message)) { docsMissing = true; break }
+      // Newer tables need a one-time database update; until then their rows stay on this device.
+      if (error && OPTIONAL.has(t) && (error.message.includes(t) || /schema cache|does not exist/i.test(error.message))) { missing.add(t); break }
       if (error) throw error
-      if (t === 'docs') docsMissing = false
+      missing.delete(t)
       all.push(...(data as Row[]))
       if (!data || data.length < 1000) break
     }
@@ -215,10 +228,19 @@ async function fetchRows(sb: SupabaseClient, bookId: string): Promise<Rows> {
   return out
 }
 
+/** The book's prefs column; null (and prefsMissing) before the account's database has it. */
+async function fetchPrefs(sb: SupabaseClient, id: string): Promise<Prefs | null> {
+  const { data, error } = await sb.from('books').select('prefs').eq('id', id).single()
+  prefsMissing = !!error && /prefs|schema cache|does not exist/i.test(error.message)
+  return error ? null : ((data as { prefs: Prefs | null }).prefs ?? {})
+}
+
 let lastRows: Rows | null = null
-/** True while the account's database has no docs table yet (Files kept on this device only). */
-let docsMissing = false
-export function filesNeedUpdate() { return docsMissing }
+/** Newer tables the account's database doesn't have yet (their rows are kept on this device only). */
+const missing = new Set<string>()
+let prefsMissing = false
+/** True while the account needs the one-time database update for Files, mileage and receipts. */
+export function filesNeedUpdate() { return missing.size > 0 || prefsMissing }
 let lastBook: string | null = null
 let queue: Promise<void> = Promise.resolve()
 let pending = 0
@@ -244,7 +266,8 @@ function bookRow(db: DB) {
   return JSON.stringify({ business_name: db.settings.businessName, accounts: db.settings.accounts, grace_days: db.settings.graceDays ?? 5, bank_rules: db.settings.bankRules ?? [],
     late_fee_mode: db.settings.lateFee?.mode ?? 'none', late_fee_value: db.settings.lateFee?.value ?? 0, deposit_return_days: db.settings.depositReturnDays ?? 30,
     contact_phone: db.settings.contactPhone ?? '', pay_instructions: db.settings.payInstructions ?? '',
-    ...(db.settings.forecast ? { forecast: db.settings.forecast } : {}) })
+    ...(db.settings.forecast ? { forecast: db.settings.forecast } : {}),
+    ...(prefsMissing ? {} : { prefs: { noReceipt: db.settings.noReceipt ?? [] } satisfies Prefs }) })
 }
 
 async function apply(sb: SupabaseClient, ops: ReturnType<typeof diff>, book: string | null) {
@@ -253,7 +276,7 @@ async function apply(sb: SupabaseClient, ops: ReturnType<typeof diff>, book: str
     if (error) throw error
   }
   for (const [t, rows] of ops.upserts) {
-    if (t === 'docs' && docsMissing) continue
+    if (missing.has(t)) continue
     for (let i = 0; i < rows.length; i += 500) {
       const { error } = await sb.from(t).upsert(rows.slice(i, i + 500), { onConflict: 'id' })
       if (error) throw error
@@ -261,7 +284,7 @@ async function apply(sb: SupabaseClient, ops: ReturnType<typeof diff>, book: str
   }
   // Children first so foreign keys never block a delete.
   for (const [t, ids] of [...ops.deletes].reverse()) {
-    if (t === 'docs' && docsMissing) continue
+    if (missing.has(t)) continue
     for (let i = 0; i < ids.length; i += 200) {
       const { error } = await sb.from(t).delete().in('id', ids.slice(i, i + 200)).eq('book_id', bookId)
       if (error) throw error
@@ -315,8 +338,9 @@ export async function refresh(): Promise<void> {
   try {
     const { data: book } = await sb.from('books').select(BOOK_COLS).eq('id', bookId).single()
     const rows = await fetchRows(sb, bookId)
+    const prefs = await fetchPrefs(sb, bookId)
     if (pending || !book) return
-    const next = fromRows(rows, book as BookRow, getDB())
+    const next = fromRows(rows, { ...(book as BookRow), prefs }, getDB())
     lastRows = toRows(next, bookId)
     lastBook = bookRow(next)
     applyFromCloud(next)
@@ -470,16 +494,21 @@ export async function startCloud(): Promise<void> {
   if (cached) enterCloud(key, cached, onLocalChange)
   try {
     const rows = await fetchRows(sb, bookId)
-    const next = fromRows(rows, book, cached ?? emptyDB())
-    // Files kept on this device before the account had a place for them: carry them up now.
-    const carry = !docsMissing && !rows.docs.length && cached?.docs.length && role !== 'viewer' ? cached.docs : null
-    if (carry) next.docs = carry
-    lastRows = toRows(carry ? { ...next, docs: [] } : next, bookId)
-    lastBook = bookRow(next)
+    const prefs = await fetchPrefs(sb, bookId)
+    const next = fromRows(rows, { ...book, prefs }, cached ?? emptyDB())
+    // Files and trips kept on this device before the account had a place for them: carry them up now.
+    const canCarry = (t: 'docs' | 'trips') => !missing.has(t) && !rows[t].length && !!cached?.[t]?.length && role !== 'viewer'
+    const carryDocs = canCarry('docs'), carryTrips = canCarry('trips')
+    if (carryDocs) next.docs = cached!.docs
+    if (carryTrips) next.trips = cached!.trips
+    const carriedPrefs = !prefsMissing && prefs && !prefs.noReceipt && cached?.settings.noReceipt?.length && role !== 'viewer'
+    if (carriedPrefs) next.settings.noReceipt = cached!.settings.noReceipt
+    lastRows = toRows({ ...next, docs: carryDocs ? [] : next.docs, trips: carryTrips ? [] : next.trips }, bookId)
+    lastBook = carriedPrefs ? null : bookRow(next)
     if (cached) applyFromCloud(next)
     else enterCloud(key, next, onLocalChange)
     setStatus({ ...base, bookId, role, companies, state: 'synced' })
-    if (carry) onLocalChange(next, next)
+    if (carryDocs || carryTrips || carriedPrefs) onLocalChange(next, next)
     startFileSync(sb, bookId)
   } catch (e) {
     setStatus({ ...base, bookId, role, companies, state: 'error', error: (e as { message?: string })?.message ?? 'Could not load' })

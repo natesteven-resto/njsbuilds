@@ -41,6 +41,17 @@ PropMan does **not** use the `service_role` key or the database password. Don't 
 3. Tenants: make sure each tenant record has their email, then use **Text invite / Email invite** on the
    tenant page. They sign in at `/propman/portal` with that email.
 
+## 6. Receipts by email (optional)
+1. Run `_docs/bookkeeping.sql` in the SQL editor (after `docs.sql`).
+2. Make a free account at postmarkapp.com and a Server. Under **Default Inbound Stream → Settings** it shows
+   an inbound address like `abc123@inbound.postmark.app`.
+3. Pick a long random secret. Set the inbound webhook URL to
+   `https://propman:<secret>@www.njsbuilds.com/propman/api/inbox` and check **Include raw email content** off.
+4. In Vercel → Settings → Environment Variables (Production) add
+   `NEXT_PUBLIC_PROPMAN_INBOX_ADDRESS` = the inbound address, and `PROPMAN_INBOX_SECRET` = the secret. Redeploy.
+5. Files now shows each company's own address (the inbound address plus `+` and a code). Forward a receipt to
+   it; it shows up under Needs attention within a minute while PropMan is open.
+
 ## Testing the security rules
 `schema-test.mjs` runs the schema in an in-memory Postgres and checks landlord isolation, anonymous
 access, the tenant portal and claim abuse (47 checks). See the comment at the top of the file to run it.

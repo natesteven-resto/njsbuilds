@@ -191,3 +191,15 @@ Still to do in Phase 2:
 - Needs attention: pick money out / money in / just keep it, the property and category, then **Add to the books** (one entry with the file attached). If a bank-imported entry has the same amount within 10 days it offers **Attach** instead, so nothing is counted twice. Undo on every step.
 - Today shows "N files need a few words"; the tax packet lists them as a to-do, sorts receipts into a folder per property, and adds a Records folder (leases, policies, 1098s) by property.
 - Cloud: `docs` table (`_docs/docs.sql`, run once). Until it's run, Files are kept on the device and carried up the first time the account opens after the update.
+- **Split between properties** on a file in Needs attention: one entry per property, all carrying the file (Split evenly handles the odd cent). Works with Attach too: the bank entry becomes the first share and the rest are added beside it.
+- **Missing receipts** (Files, `_lib/receipts.ts`): expenses of $75+ in repairs, supplies, cleaning, improvements, legal, advertising, licenses, auto and other, this year and last, with nothing attached (manager-account rows and loan payments skipped). **Add receipt** attaches a photo and lists it in Files; **No receipt** hides it (`settings.noReceipt`, synced in `books.prefs`). Tax packet to-do.
+
+## Mileage
+- `/propman/mileage` and **+ → Log a drive**: property, miles there and back (filled from the last trip there), date, what for. Deducted at the IRS standard rate (`_lib/mileage.ts`, `IRS_RATES`; add each new year's rate when the IRS announces it in December).
+- Added to Schedule E line 6 per property (`buildScheduleE`), `6 Mileage YYYY.csv` in the tax packet zip, and a to-do line. Cloud: `trips` table.
+
+## Receipts by email
+- Each company gets a private address: the mail service's inbound address with `+<32-hex code>` (`book_inbox`, `inbox_code()` / `inbox_new_code()`). Shown on Files to the owner and editors once `NEXT_PUBLIC_PROPMAN_INBOX_ADDRESS` is set.
+- Postmark inbound posts each email to `/propman/api/inbox` (optional `PROPMAN_INBOX_SECRET`, sent as the webhook URL's basic-auth password). `_lib/inboundmail.ts` keeps photo/PDF attachments (skipping inline logos) or, when there are none, the email itself as locked-down HTML/text. `inbox_drop()` (anon, code-checked, 10 files/email, ~8 MB each, 100 waiting per company) stores them in `inbox`.
+- The app (owner/editor, open) moves them into Files every minute and on focus (`_lib/inbox.ts`), deterministic doc id `mail-<id>` so two devices don't double up, then deletes the inbox row; signed in, each is read like an upload.
+- Cloud for all three: `_docs/bookkeeping.sql` (trips, `books.prefs`, inbox). Until it's run, trips and No receipt marks stay on the device and are carried up afterwards.

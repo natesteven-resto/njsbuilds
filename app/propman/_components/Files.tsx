@@ -5,15 +5,17 @@
 
 import Link from 'next/link'
 import { useMemo, useRef, useState } from 'react'
-import { Camera, Check, Download, FileText, ImageOff, Link2, Loader2, Sparkles, Trash2, Upload } from 'lucide-react'
+import { Camera, Check, Download, FileText, ImageOff, Link2, Loader2, Sparkles, Trash2, Upload, X, Mail, Copy } from 'lucide-react'
 import { CATEGORIES, categoryById } from '../_lib/categories'
 import { useCloudStatus } from '../_lib/cloud'
 import { fmtDate, today } from '../_lib/dates'
 import { addFiles, readDoc, useReadState } from '../_lib/docintake'
+import { useInboxAddress } from '../_lib/inbox'
 import { attentionReason, entryLine, fileItems, KEEP_KINDS, matchesFor, type FileItem } from '../_lib/docs'
-import { useFile } from '../_lib/files'
+import { saveFile, useFile } from '../_lib/files'
+import { missingReceipts, receiptReason, receiptsSince } from '../_lib/receipts'
 import { centsToInput, fmtMoney, parseMoney } from '../_lib/money'
-import { deleteDoc, enterDoc, restoreDoc, unenterDoc, updateDoc, useDB } from '../_lib/store'
+import { attachReceipt, deleteDoc, enterDoc, restoreDoc, setNoReceipt, unenterDoc, updateDoc, useDB } from '../_lib/store'
 import { DOC_KINDS, type DB, type Doc, type DocKind, type TxKind } from '../_lib/types'
 import { Modal } from './Modal'
 import { useUI } from './ui'
@@ -121,6 +123,8 @@ export function FileReview({ doc, db }: { doc: Doc; db: DB }) {
   const [kind, setKind] = useState<DocKind>(KEEP_KINDS.includes(doc.kind) ? doc.kind : 'other')
   const [error, setError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
+  // Split between properties: one entry per property, all carrying this file.
+  const [split, setSplit] = useState<SplitRow[] | null>(null)
 
   // When the reader finishes, take what it found (unless the owner already typed something).
   const [seen, setSeen] = useState(r)
@@ -147,26 +151,61 @@ export function FileReview({ doc, db }: { doc: Doc; db: DB }) {
   const title = r?.vendor || doc.name.replace(/\.[a-z0-9]+$/i, '')
   const facts = [r?.date ? fmtDate(r.date, { year: true }) : '', r?.total ? fmtMoney(r.total) : ''].filter(Boolean).join(' · ')
 
+  const startSplit = () => {
+    const others = props.filter((p) => p.id !== propertyId)
+    const first = propertyId || props[0]?.id || ''
+    const second = (propertyId ? others[0] : props[1])?.id ?? ''
+    setSplit(evenly([{ propertyId: first, amount: '' }, { propertyId: second, amount: '' }], parseMoney(amount) ?? 0))
+    setUnitId('')
+  }
+
+  /** The split as cents per property, or an error to show. */
+  const splitParts = (total: number): { propertyId: string; amount: number }[] | string => {
+    if (!split) return []
+    const parts = split.map((r) => ({ propertyId: r.propertyId, amount: parseMoney(r.amount) ?? 0 }))
+    if (parts.some((x) => !x.propertyId)) return 'Pick a property on each line of the split.'
+    if (new Set(parts.map((x) => x.propertyId)).size < parts.length) return 'Each property can only be in the split once.'
+    if (parts.some((x) => x.amount <= 0)) return 'Give each property part of the amount.'
+    const sum = parts.reduce((a, x) => a + x.amount, 0)
+    if (sum !== total) return 'The split adds up to ' + fmtMoney(sum) + ', not ' + fmtMoney(total) + '.'
+    return parts
+  }
+
   const add = () => {
     setError('')
-    if (!propertyId) { setError('Pick the property it’s for.'); return }
+    if (!split && !propertyId) { setError('Pick the property it’s for.'); return }
     if (!categoryId) { setError('Pick what it was for.'); return }
     const cents = parseMoney(amount)
     if (!cents || cents <= 0) { setError('Enter the amount.'); return }
     if (!date) { setError('Enter the date.'); return }
-    const before = doc
-    const tx = enterDoc(doc.id, { propertyId, unitId: unitId || undefined }, {
-      add: { kind: choice as TxKind, propertyId, unitId: unitId || undefined, categoryId, amount: cents, date, payee: payee.trim(), memo: memo.trim(), account },
+    const parts = split ? splitParts(cents) : [{ propertyId, amount: cents }]
+    if (typeof parts === 'string') { setError(parts); return }
+    const base = { kind: choice as TxKind, categoryId, date, payee: payee.trim(), memo: memo.trim(), account }
+    const done = enterDoc(doc.id, split ? { propertyId: undefined, unitId: undefined } : { propertyId, unitId: unitId || undefined }, {
+      adds: parts.map((x) => ({ ...base, propertyId: x.propertyId, unitId: split ? undefined : unitId || undefined, amount: x.amount })),
     })
-    if (tx) toast('In the books: ' + categoryById(categoryId).name + ' at ' + (prop?.name ?? 'the property'), { label: 'Undo', onClick: () => unenterDoc(before, tx, true) })
+    if (done) toast('In the books: ' + categoryById(categoryId).name + (split ? ', split ' + parts.length + ' ways' : ' at ' + (prop?.name ?? 'the property')), { label: 'Undo', onClick: () => unenterDoc(done) })
   }
 
   const attach = (txId: string) => {
+    setError('')
     const t = db.transactions.find((x) => x.id === txId)
     if (!t) return
-    const before = doc
-    enterDoc(doc.id, { propertyId: t.propertyId, unitId: t.unitId }, { attachTo: t.id })
-    toast('Receipt attached to the ' + fmtDate(t.date) + ' entry', { label: 'Undo', onClick: () => unenterDoc(before, t, false) })
+    if (split) {
+      // The bank entry becomes the first property's share; the rest are added beside it.
+      const parts = splitParts(t.amount)
+      if (typeof parts === 'string') { setError(parts); return }
+      const [first, ...rest] = parts
+      const cat = categoryId && categoryById(categoryId).kind === t.kind ? categoryId : t.categoryId
+      const done = enterDoc(doc.id, { propertyId: undefined, unitId: undefined }, {
+        attachTo: t.id, patch: { propertyId: first.propertyId, unitId: undefined, amount: first.amount, categoryId: cat },
+        adds: rest.map((x) => ({ kind: t.kind, categoryId: cat, date: t.date, payee: t.payee, memo: t.memo, account: t.account, propertyId: x.propertyId, amount: x.amount })),
+      })
+      if (done) toast('Attached and split ' + parts.length + ' ways', { label: 'Undo', onClick: () => unenterDoc(done) })
+      return
+    }
+    const done = enterDoc(doc.id, { propertyId: t.propertyId, unitId: t.unitId }, { attachTo: t.id })
+    if (done) toast('Receipt attached to the ' + fmtDate(t.date) + ' entry', { label: 'Undo', onClick: () => unenterDoc(done) })
   }
 
   const keep = () => {
@@ -188,6 +227,7 @@ export function FileReview({ doc, db }: { doc: Doc; db: DB }) {
           <div className="db-li-title">{title}</div>
           {facts && <div className="db-li-sub">{facts}</div>}
           {r?.summary && <div className="db-fr-summary">{r.summary}</div>}
+          {doc.note && <div className="db-li-sub">{doc.note}</div>}
           <div style={{ marginTop: 4 }}>
             {isReading
               ? <span className="db-pill db-pill-muted"><Loader2 className="db-spin" style={{ width: 12, height: 12 }} /> Reading it…</span>
@@ -215,7 +255,7 @@ export function FileReview({ doc, db }: { doc: Doc; db: DB }) {
                   <b>{t.payee || categoryById(t.categoryId).name}</b>
                   <span className="db-li-sub" style={{ display: 'block' }}>{fmtDate(t.date)} · {fmtMoney(t.amount)} · {categoryById(t.categoryId).name}{p ? ' · ' + p.name : ''}</span>
                 </span>
-                <button type="button" className="db-btn db-btn-sm db-btn-primary" onClick={() => attach(t.id)}><Check /> Attach</button>
+                <button type="button" className="db-btn db-btn-sm db-btn-primary" onClick={() => attach(t.id)}><Check /> {split ? 'Attach and split' : 'Attach'}</button>
               </div>
             )
           })}
@@ -228,6 +268,9 @@ export function FileReview({ doc, db }: { doc: Doc; db: DB }) {
         <button type="button" aria-pressed={choice === 'keep'} onClick={() => setChoice('keep')}>Just keep it</button>
       </div>
 
+      {split && choice !== 'keep' ? (
+        <SplitEditor rows={split} setRows={setSplit} total={parseMoney(amount) ?? 0} db={db} />
+      ) : (
       <div className="db-field">
         <span className="db-label">Property</span>
         <div className="db-chips">
@@ -244,7 +287,11 @@ export function FileReview({ doc, db }: { doc: Doc; db: DB }) {
             {prop.units.map((u) => <button key={u.id} type="button" className="db-chip db-chip-sm" aria-pressed={unitId === u.id} onClick={() => setUnitId(u.id)}>{u.label}</button>)}
           </div>
         )}
+        {choice !== 'keep' && props.length > 1 && (
+          <button type="button" className="db-linkbtn" style={{ justifySelf: 'start', marginTop: 6, fontSize: 13 }} onClick={startSplit}>Split it between properties</button>
+        )}
       </div>
+      )}
 
       {choice === 'keep' ? (
         <div className="db-field">
@@ -306,6 +353,141 @@ export function FileReview({ doc, db }: { doc: Doc; db: DB }) {
   )
 }
 
+// ── Email address for receipts ──────────────────────────────────
+
+export function InboxCard() {
+  const { toast } = useUI()
+  const { address, renew } = useInboxAddress()
+  const [confirm, setConfirm] = useState(false)
+  if (!address) return null
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(address); toast('Address copied') } catch { toast('Couldn’t copy. Press and hold the address to copy it.') }
+  }
+  return (
+    <div className="db-card db-card-pad" style={{ display: 'grid', gap: 8 }}>
+      <div className="db-label"><Mail size={14} style={{ verticalAlign: -2 }} /> Email receipts here</div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <code className="db-num" style={{ fontSize: 14, wordBreak: 'break-all', userSelect: 'all' }}>{address}</code>
+        <button type="button" className="db-btn db-btn-sm" onClick={() => void copy()}><Copy /> Copy</button>
+      </div>
+      <div className="db-help">
+        Forward e-receipts and bills (Home Depot, Amazon, the water company) to this address, or set your email to forward them automatically. They show up here under Needs attention, already read. Save it as a contact named &ldquo;PropMan receipts&rdquo;.
+        {' '}{!confirm
+          ? <button type="button" className="db-linkbtn" onClick={() => setConfirm(true)}>Getting spam?</button>
+          : <>Get a new address? The old one stops working. <button type="button" className="db-linkbtn" onClick={() => { void renew(); setConfirm(false) }}>Yes, new address</button></>}
+      </div>
+    </div>
+  )
+}
+
+// ── Missing receipts ────────────────────────────────────────────
+
+export function MissingReceipts({ db }: { db: DB }) {
+  const { toast } = useUI()
+  const { canAdd, canRead } = useFileAccess()
+  const list = useMemo(() => missingReceipts(db, { since: receiptsSince(today()) }), [db])
+  const [all, setAll] = useState(false)
+  const [busy, setBusy] = useState<string | null>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const target = useRef<string | null>(null)
+  if (!canAdd || !list.length) return null
+  const shown = all ? list : list.slice(0, 5)
+  const total = list.reduce((a, t) => a + t.amount, 0)
+
+  const pick = (txId: string) => { target.current = txId; input.current?.click() }
+  const got = async (files: FileList | null) => {
+    const txId = target.current
+    const f = files?.[0]
+    if (input.current) input.current.value = ''
+    if (!txId || !f) return
+    setBusy(txId)
+    const r = await saveFile(f)
+    setBusy(null)
+    if (!r.ok) { toast(r.error); return }
+    const doc = attachReceipt(txId, r.id, f.name)
+    if (doc && canRead) void readDoc(doc.id)
+    toast('Receipt attached')
+  }
+  const none = (txId: string) => {
+    setNoReceipt(txId, true)
+    toast('Marked as no receipt', { label: 'Undo', onClick: () => setNoReceipt(txId, false) })
+  }
+
+  return (
+    <section id="missing" style={{ display: 'grid', gap: 10 }}>
+      <h2 className="db-h2">Missing receipts <span className="db-count" style={{ marginLeft: 6 }}>{list.length}</span></h2>
+      <div className="db-help" style={{ marginTop: -4 }}>
+        Expenses of $75 or more with nothing attached ({fmtMoney(total)} in all). If the IRS ever asks, a receipt or invoice is your proof. Add a photo of it, or tap No receipt if there isn&rsquo;t one.
+      </div>
+      <div className="db-list">
+        {shown.map((t) => {
+          const p = db.properties.find((x) => x.id === t.propertyId)
+          const why = receiptReason(t)
+          return (
+            <div key={t.id} className="db-li" style={{ cursor: 'default', flexWrap: 'wrap' }}>
+              <span className="db-li-main">
+                <span className="db-li-title" style={{ display: 'block' }}>{t.payee || categoryById(t.categoryId).name}</span>
+                <span className="db-li-sub" style={{ display: 'block' }}>{fmtDate(t.date, { year: true })} · {categoryById(t.categoryId).name}{p ? ' · ' + p.name : ''}</span>
+                {why && <span className="db-li-sub" style={{ display: 'block' }}>{why}</span>}
+              </span>
+              <span className="db-num" style={{ fontWeight: 600 }}>{fmtMoney(t.amount)}</span>
+              <span style={{ display: 'flex', gap: 6 }}>
+                <button type="button" className="db-btn db-btn-sm" onClick={() => pick(t.id)} disabled={busy === t.id}>{busy === t.id ? <Loader2 className="db-spin" /> : <Camera />} Add receipt</button>
+                <button type="button" className="db-btn db-btn-sm db-btn-ghost" onClick={() => none(t.id)}>No receipt</button>
+              </span>
+            </div>
+          )
+        })}
+      </div>
+      {list.length > 5 && <button type="button" className="db-linkbtn" style={{ justifySelf: 'start' }} onClick={() => setAll(!all)}>{all ? 'Show fewer' : 'Show all ' + list.length}</button>}
+      <input ref={input} type="file" accept="image/*,application/pdf" hidden onChange={(e) => void got(e.target.files)} />
+    </section>
+  )
+}
+
+// ── Split between properties ────────────────────────────────────
+
+interface SplitRow { propertyId: string; amount: string }
+
+/** Share `total` cents evenly across the rows (leftover cents go to the first ones). */
+function evenly(rows: SplitRow[], total: number): SplitRow[] {
+  if (!total) return rows.map((r) => ({ ...r, amount: '' }))
+  const each = Math.floor(total / rows.length)
+  const extra = total - each * rows.length
+  return rows.map((r, i) => ({ ...r, amount: centsToInput(each + (i < extra ? 1 : 0)) }))
+}
+
+function SplitEditor({ rows, setRows, total, db }: { rows: SplitRow[]; setRows: (r: SplitRow[] | null) => void; total: number; db: DB }) {
+  const props = db.properties.filter((p) => !p.archived)
+  const sum = rows.reduce((a, r) => a + (parseMoney(r.amount) ?? 0), 0)
+  const left = total - sum
+  const edit = (i: number, patch: Partial<SplitRow>) => setRows(rows.map((r, k) => (k === i ? { ...r, ...patch } : r)))
+  const free = props.filter((p) => !rows.some((r) => r.propertyId === p.id))
+  return (
+    <div className="db-field">
+      <span className="db-label">Split between properties</span>
+      <div style={{ display: 'grid', gap: 6 }}>
+        {rows.map((r, i) => (
+          <div key={i} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <select className="db-select" style={{ flex: 1, minWidth: 0 }} aria-label={'Property ' + (i + 1)} value={r.propertyId} onChange={(e) => edit(i, { propertyId: e.target.value })}>
+              <option value="">Pick a property</option>
+              {props.map((p) => <option key={p.id} value={p.id} disabled={p.id !== r.propertyId && rows.some((x) => x.propertyId === p.id)}>{p.name}</option>)}
+            </select>
+            <input className="db-input db-num" style={{ width: 110 }} inputMode="decimal" placeholder="$0.00" aria-label={'Amount for property ' + (i + 1)} value={r.amount} onChange={(e) => edit(i, { amount: e.target.value })} autoComplete="off" />
+            {rows.length > 2 && <button type="button" className="db-btn db-btn-ghost db-btn-icon db-btn-sm" aria-label="Remove this line" onClick={() => setRows(rows.filter((_, k) => k !== i))}><X /></button>}
+          </div>
+        ))}
+      </div>
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', marginTop: 6, fontSize: 13 }}>
+        {free.length > 0 && <button type="button" className="db-linkbtn" onClick={() => setRows(evenly([...rows, { propertyId: free[0].id, amount: '' }], total))}>Add a property</button>}
+        <button type="button" className="db-linkbtn" onClick={() => setRows(evenly(rows, total))}>Split evenly</button>
+        <button type="button" className="db-linkbtn" onClick={() => setRows(null)}>Don&rsquo;t split</button>
+        {total > 0 && left !== 0 && <span className="db-faint">{left > 0 ? fmtMoney(left) + ' left to give out' : fmtMoney(-left) + ' too much'}</span>}
+      </div>
+    </div>
+  )
+}
+
 // ── List row and details ────────────────────────────────────────
 
 const STATUS = {
@@ -334,7 +516,11 @@ export function FilePreview({ fileId, title }: { fileId: string; title: string }
   if (v.state === 'missing') return <div className="db-help">This file isn&rsquo;t on this device and there&rsquo;s no cloud copy yet.</div>
   return (
     <div className="db-fpreview">
-      {v.file.type.startsWith('image/') ? <img src={v.url} alt={title} /> : v.file.type === 'application/pdf' ? <iframe src={v.url} title={title} /> : null}
+      {v.file.type.startsWith('image/') ? <img src={v.url} alt={title} />
+        : v.file.type === 'application/pdf' ? <iframe src={v.url} title={title} />
+        // Emailed receipts: shown in a locked-down frame (no scripts, no forms, no links out).
+        : v.file.type === 'text/html' || v.file.type === 'text/plain' ? <iframe src={v.url} title={title} sandbox="" style={{ background: '#fff' }} />
+        : null}
       <a className="db-btn db-btn-sm" href={v.url} download={v.file.name} style={{ justifySelf: 'start' }}><Download /> Save a copy</a>
     </div>
   )

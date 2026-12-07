@@ -2,6 +2,8 @@
 
 import { categoryById } from './categories'
 import { needsAttention } from './docs'
+import { mileageByYear } from './mileage'
+import { missingReceipts } from './receipts'
 import { depreciationByProperty, missingSetup, type PropertyDepreciation } from './depreciation'
 import { interestForYear } from './loans'
 import { buildScheduleE, type ScheduleEReport } from './reports'
@@ -74,6 +76,11 @@ export function buildTaxPacket(db: DB, year: number): TaxPacket {
   if (vendors1099.length) todo.push({ text: `File ${vendors1099.length === 1 ? 'the 1099-NEC' : 'the ' + vendors1099.length + ' 1099-NECs'} and send copies to the vendors by January 31, ${year + 1}.` })
   const waiting = needsAttention(db)
   if (waiting) todo.push({ text: `${waiting} file${waiting === 1 ? '' : 's'} in Files still need${waiting === 1 ? 's' : ''} a property and a category before ${waiting === 1 ? 'it counts' : 'they count'}.`, href: '/propman/files' })
+  const noProof = missingReceipts(db).filter((t) => t.date.startsWith(y))
+  if (noProof.length) todo.push({ text: `${noProof.length} expense${noProof.length === 1 ? '' : 's'} of $75 or more (${money(noProof.reduce((a, t) => a + t.amount, 0))}) ha${noProof.length === 1 ? 's' : 've'} no receipt attached. Add ${noProof.length === 1 ? 'it' : 'them'}, or mark the ones that have none.`, href: '/propman/files#missing' })
+  const miles = mileageByYear(db).find((m) => m.year === year)
+  if (miles) todo.push({ text: `${miles.trips} trip${miles.trips === 1 ? '' : 's'}, ${Math.round(miles.miles).toLocaleString('en-US')} miles at ${miles.rate}¢ = ${money(miles.amount)} is in line 6 (auto and travel). Your preparer will ask for the car’s total miles for the year too.`, href: '/propman/mileage' })
+  else if (year >= Number(new Date().getFullYear()) - 1) todo.push({ text: 'No drives logged. Trips to your rentals are deductible at the IRS mileage rate; log them under Mileage.', href: '/propman/mileage' })
   const other = transactions.filter((t) => t.categoryId === 'other_expense' || t.categoryId === 'other_income').length
   if (other) todo.push({ text: `${other} transaction${other === 1 ? ' is' : 's are'} coded “Other”. Give them a real category if you can.`, href: '/propman/transactions' })
 

@@ -185,6 +185,8 @@ export interface Settings {
   bankRules?: BankRule[]
   /** Cash flow calendar: starting balance, your own repeating items, and suggestions you turned off. */
   forecast?: ForecastSettings
+  /** Expenses you said have no receipt to find (ids), so they stop showing as missing one. */
+  noReceipt?: string[]
 }
 
 export interface ForecastSettings {
@@ -336,6 +338,18 @@ export interface Doc {
   createdAt: number
 }
 
+/** A drive for the rentals (repairs, showings, supply runs). Deducted at the IRS rate on Schedule E line 6. */
+export interface Trip {
+  id: string
+  /** YYYY-MM-DD. */
+  date: string
+  propertyId: string
+  /** Total miles driven for this trip (there and back). */
+  miles: number
+  purpose: string
+  createdAt: number
+}
+
 export interface DB {
   version: 2
   properties: Property[]
@@ -347,6 +361,7 @@ export interface DB {
   reminders: Reminder[]
   letters: Letter[]
   docs: Doc[]
+  trips: Trip[]
   settings: Settings
 }
 
@@ -375,6 +390,7 @@ export function emptyDB(): DB {
     reminders: [],
     letters: [],
     docs: [],
+    trips: [],
     settings: { businessName: 'My Rentals', accounts: ['Checking', 'Credit card', 'Cash'], graceDays: 5, lateFee: { mode: 'none', value: 0 }, depositReturnDays: 30 },
   }
 }

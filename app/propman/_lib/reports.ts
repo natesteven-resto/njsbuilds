@@ -1,4 +1,5 @@
 import { CATEGORIES, SCHEDULE_E_LINES, categoryById, type Category } from './categories'
+import { mileageForYear } from './mileage'
 import { depreciationFor } from './depreciation'
 import { addDays, inRange, monthKey, today, type DateRange } from './dates'
 import type { DB, Property, Tenant, Transaction, Unit } from './types'
@@ -159,6 +160,11 @@ export function buildScheduleE(db: DB, year: number): ScheduleEReport {
     const c = categoryById(t.categoryId)
     if (!c.line || !c.pl) continue
     byLine.get(c.line)![ci] += t.amount
+  }
+  // Line 6 also gets the drives you logged, at the IRS mileage rate.
+  for (const [pid, cents] of mileageForYear(db, year)) {
+    const ci = colIndex.get(pid)
+    if (ci !== undefined) byLine.get(6)![ci] += cents
   }
   // Line 18 isn't a transaction: it's worked out from the purchase and the improvements.
   // If you typed in depreciation yourself for a property that year, yours is used instead.
