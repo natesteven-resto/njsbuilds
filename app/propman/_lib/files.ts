@@ -19,16 +19,27 @@ export interface StoredFile {
 
 // ── Cloud copy (set up by filesync.ts when signed in; files.ts stays free of Supabase) ──
 export interface RemoteFiles {
-  upload: (f: StoredFile) => Promise<boolean>
+  /** true, or why it failed. */
+  upload: (f: StoredFile) => Promise<true | string>
   download: (id: string) => Promise<StoredFile | undefined>
 }
 let remote: RemoteFiles | null = null
 export function setRemoteFiles(r: RemoteFiles | null) { remote = r }
+export const canUpload = () => !!remote
 
-/** Copy a file to the cloud and remember that it's there. */
-export async function uploadFile(f: StoredFile): Promise<void> {
-  if (!remote || f.uploaded) return
-  if (await remote.upload(f).catch(() => false)) await run('readwrite', (s) => s.put({ ...f, uploaded: true })).catch(() => {})
+/** Copy a file to the cloud and remember that it's there. Returns why it failed, if it did. */
+export async function uploadFile(f: StoredFile): Promise<string | null> {
+  if (!remote || f.uploaded) return null
+  let res: true | string
+  try { res = await remote.upload(f) } catch (e) { res = (e as Error)?.message || 'Upload failed' }
+  if (res !== true) { console.warn('[propman] upload failed', f.id, res); return res }
+  await run('readwrite', (s) => s.put({ ...f, uploaded: true })).catch(() => {})
+  return null
+}
+
+/** Files the books use that are only on this device (never reached the account). */
+export async function waitingUploads(used: Set<string>): Promise<StoredFile[]> {
+  return (await allFiles()).filter((f) => !f.uploaded && used.has(f.id))
 }
 
 const DB_NAME = 'njs-propman-files'

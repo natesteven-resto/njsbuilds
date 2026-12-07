@@ -4,7 +4,7 @@
 // Files: the inbox card for a file that needs a few words, the list row, the detail sheet, and the add button.
 
 import Link from 'next/link'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Camera, Check, Download, FileText, ImageOff, Link2, Loader2, Sparkles, Trash2, Upload, X, Mail, Copy } from 'lucide-react'
 import { CATEGORIES, categoryById } from '../_lib/categories'
 import { useCloudStatus } from '../_lib/cloud'
@@ -12,10 +12,10 @@ import { fmtDate, today } from '../_lib/dates'
 import { addFiles, readDoc, useReadState } from '../_lib/docintake'
 import { useInboxAddress } from '../_lib/inbox'
 import { attentionReason, entryLine, fileItems, KEEP_KINDS, matchesFor, type FileItem } from '../_lib/docs'
-import { saveFile, useFile } from '../_lib/files'
+import { saveFile, uploadFile, useFile, waitingUploads } from '../_lib/files'
 import { missingReceipts, receiptReason, receiptsSince } from '../_lib/receipts'
 import { centsToInput, fmtMoney, parseMoney } from '../_lib/money'
-import { attachReceipt, deleteDoc, enterDoc, restoreDoc, setNoReceipt, unenterDoc, updateDoc, useDB } from '../_lib/store'
+import { attachReceipt, deleteDoc, enterDoc, restoreDoc, setNoReceipt, unenterDoc, updateDoc, useDB, usedFileIds } from '../_lib/store'
 import { DOC_KINDS, type DB, type Doc, type DocKind, type TxKind } from '../_lib/types'
 import { Modal } from './Modal'
 import { useUI } from './ui'
@@ -349,6 +349,41 @@ export function FileReview({ doc, db }: { doc: Doc; db: DB }) {
           : <button type="button" className="db-btn db-btn-primary" onClick={add}><Check /> Add to the books</button>}
       </div>
       {open && <FilePreviewModal fileId={doc.fileId} title={title} onClose={() => setOpen(false)} />}
+    </div>
+  )
+}
+
+// ── Files only on this device ───────────────────────────────────
+
+/** Files the books use that never reached the account, so the phone app and other computers can't open them. */
+export function UploadWaiting({ db }: { db: DB }) {
+  const cloud = useCloudStatus()
+  const signedIn = cloud.state === 'synced' || cloud.state === 'saving'
+  const [count, setCount] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const used = useMemo(() => usedFileIds(db), [db])
+  useEffect(() => {
+    if (!signedIn) return
+    let live = true
+    void waitingUploads(used).then((l) => { if (live) setCount(l.length) })
+    return () => { live = false }
+  }, [signedIn, used, busy])
+  if (!signedIn || !count) return null
+  const go = async () => {
+    setBusy(true)
+    setError(null)
+    let failed: string | null = null
+    for (const f of await waitingUploads(used)) failed = (await uploadFile(f)) ?? failed
+    setError(failed)
+    setBusy(false)
+  }
+  return (
+    <div className="db-card db-card-pad" style={{ display: 'grid', gap: 8, borderColor: 'var(--db-warn, #d98a00)' }}>
+      <div className="db-label"><Upload size={14} style={{ verticalAlign: -2 }} /> {count === 1 ? '1 file is' : count + ' files are'} only on this device</div>
+      <div className="db-help">They haven&rsquo;t reached your account yet, so the iPhone app and other computers can&rsquo;t open them. Keep this page open, or upload them now.</div>
+      {error && <div className="db-help" style={{ color: 'var(--db-bad, #c0392b)' }}>{error}</div>}
+      <div><button type="button" className="db-btn db-btn-sm" disabled={busy} onClick={() => void go()}>{busy ? <Loader2 className="db-spin" /> : <Upload />} Upload now</button></div>
     </div>
   )
 }

@@ -15,8 +15,11 @@ const safe = (name: string) => (name.replace(/[^\w.\- ]+/g, '_').replace(/\s+/g,
 export function startFileSync(sb: SupabaseClient, bookId: string) {
   setRemoteFiles({
     async upload(f: StoredFile) {
-      const { error } = await sb.storage.from(BUCKET).upload(bookId + '/' + f.id + '/' + safe(f.name), f.blob, { contentType: f.type || 'application/octet-stream', upsert: true })
-      return !error
+      // Read the bytes first: Safari can lose the link to a Blob kept in IndexedDB, and this surfaces that clearly.
+      let body: ArrayBuffer
+      try { body = await f.blob.arrayBuffer() } catch { return 'This browser can’t read its saved copy of ' + f.name + '. Add the file again.' }
+      const { error } = await sb.storage.from(BUCKET).upload(bookId + '/' + f.id + '/' + safe(f.name), body, { contentType: f.type || 'application/octet-stream', upsert: true })
+      return error ? error.message || 'Upload failed' : true
     },
     async download(id: string) {
       const { data: list, error } = await sb.storage.from(BUCKET).list(bookId + '/' + id, { limit: 1 })

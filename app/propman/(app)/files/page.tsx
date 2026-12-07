@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import { FolderOpen, Search } from 'lucide-react'
 import { EmptyState } from '../../_components/EmptyState'
-import { AddFiles, FileDetail, FileReview, FileRow, InboxCard, kindLabel, MissingReceipts } from '../../_components/Files'
+import { AddFiles, FileDetail, FileReview, FileRow, InboxCard, kindLabel, MissingReceipts, UploadWaiting } from '../../_components/Files'
 import { filesNeedUpdate, useCloudStatus } from '../../_lib/cloud'
 import { fileItems, type FileItem } from '../../_lib/docs'
 import { useDB, useHydrated } from '../../_lib/store'
@@ -66,6 +66,7 @@ export default function FilesPage() {
       )}
 
       <AddFiles />
+      <UploadWaiting db={db} />
       <InboxCard />
 
       {attention.length > 0 && (
