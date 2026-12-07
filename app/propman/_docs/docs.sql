@@ -15,7 +15,7 @@ create table if not exists public.docs (
   no_entry boolean not null default false,
   note text not null default '',
   created_at timestamptz not null default now(),
-  foreign key (property_id, book_id) references public.properties(id, book_id) on delete set null (property_id, unit_id),
+  foreign key (property_id, book_id) references public.properties(id, book_id) on delete set null (property_id),
   foreign key (unit_id, book_id) references public.units(id, book_id) on delete set null (unit_id)
 );
 create index if not exists docs_book_idx on public.docs (book_id);
