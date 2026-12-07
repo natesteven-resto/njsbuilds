@@ -61,3 +61,4 @@ the-x/dist/
 
 # Checksum-verified Linux video encoder (prepared during deployment install)
 /vendor/filmroom-ffmpeg/
+propman-app/

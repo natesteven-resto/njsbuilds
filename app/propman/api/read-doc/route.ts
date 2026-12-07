@@ -6,6 +6,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod'
 import { createServerClient } from '@supabase/ssr'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { getPropManConfig } from '@/lib/propman-config'
 import { docResultSchema, ReadDocRequestSchema } from '../../_lib/docread-schema'
@@ -36,10 +37,12 @@ export async function POST(request: NextRequest) {
   if (!cfg) return NextResponse.json({ error: 'Accounts aren’t set up on this site.' }, { status: 503 })
   if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: 'The reader isn’t switched on yet (no AI key on the server).' }, { status: 503 })
 
-  const supabase = createServerClient(cfg.url, cfg.anonKey, {
-    cookies: { getAll: () => request.cookies.getAll(), setAll: () => {} },
-  })
-  const { data: { user } } = await supabase.auth.getUser()
+  // The website signs in with cookies; the iPhone app sends its session as a Bearer token.
+  const bearer = /^Bearer\s+(\S+)$/i.exec(request.headers.get('authorization') ?? '')?.[1]
+  const supabase: SupabaseClient = bearer
+    ? createClient(cfg.url, cfg.anonKey, { global: { headers: { Authorization: 'Bearer ' + bearer } }, auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } })
+    : createServerClient(cfg.url, cfg.anonKey, { cookies: { getAll: () => request.cookies.getAll(), setAll: () => {} } })
+  const { data: { user } } = bearer ? await supabase.auth.getUser(bearer) : await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Sign in again, then try once more.' }, { status: 401 })
   const { data: owned } = await supabase.from('books').select('id').eq('owner_id', user.id).limit(1)
   const { data: editing } = owned?.length ? { data: owned } : await supabase.from('book_members').select('id').eq('user_id', user.id).eq('role', 'editor').limit(1)
