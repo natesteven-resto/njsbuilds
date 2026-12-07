@@ -20,6 +20,8 @@ export async function GET(request: NextRequest) {
   const next = safePropManNext(searchParams.get('next'))
   const loginPath = next.startsWith('/propman/portal') ? '/propman/portal/login' : '/propman/login'
   const cfg = getPropManConfig()
+  // A link the iPhone app asked for: hand the session to the app, not this browser.
+  if (!code && !tokenHash && next === '/propman/auth/app') return NextResponse.redirect(new URL('/propman/auth/app', request.url))
   if (cfg && !code && !tokenHash) {
     const url = new URL('/propman/auth/finish', request.url)
     url.searchParams.set('next', next)
