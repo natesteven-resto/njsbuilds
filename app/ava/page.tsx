@@ -13,6 +13,7 @@ import CaseStudies from './final/CaseStudies'
 import NormalOrNot from './final/NormalOrNot'
 import CramSheets from './final/CramSheets'
 import { FINAL_EXAM_DATE, FINAL_FOCUS } from './final'
+import { isFinalSubject, type FinalSubject } from './final/registry'
 import { getStatsServerSnapshot, getStatsSnapshot, onProgressChange, resetProgress } from './progress'
 
 type View = 'home' | 'subject' | 'games' | 'nclex' | 'test' | 'cases' | 'normal' | 'cram' | 'weak'
@@ -20,6 +21,21 @@ type Game = 'flashcards' | 'matching' | 'timed' | 'cases' | null
 
 // Color maps per subject
 const COLOR_MAP = {
+  'patho-final': {
+    border: 'border-indigo-500/40',
+    borderHover: 'hover:border-indigo-400',
+    bg: 'bg-indigo-600/20',
+    bgGrad: 'from-indigo-600/20',
+    text: 'text-indigo-300',
+    textHover: 'hover:text-indigo-200',
+    pill: 'border-indigo-400 bg-indigo-500/20',
+    shadow: 'hover:shadow-indigo-500/10',
+    glow: 'bg-[radial-gradient(ellipse_at_top,rgba(99,102,241,0.18),transparent_55%)]',
+    tabActive: 'border-indigo-400 bg-indigo-500/20 text-white',
+    btn: 'bg-indigo-600 hover:bg-indigo-500',
+    btnGrad: 'from-indigo-500 to-violet-600',
+    progress: 'bg-indigo-400',
+  },
   'ha-final': {
     border: 'border-sky-500/40',
     borderHover: 'hover:border-sky-400',
@@ -108,6 +124,7 @@ function Countdown() {
   if (minute === null) return null
   const now = minute * 60_000
   const ms = FINAL_EXAM_DATE.getTime() - now
+  if (ms <= -12 * 3_600_000) return <span>Exam done ✓</span>
   if (ms <= 0) return <span>Exam day — you&apos;ve got this! 💪</span>
   const d = Math.floor(ms / 86_400_000)
   const h = Math.floor((ms % 86_400_000) / 3_600_000)
@@ -146,7 +163,7 @@ function ModeCard({ icon, title, desc, cta, onClick, colors, badge }: {
 
 export default function AvaPage() {
   const [view, setView] = useState<View>('home')
-  const [subject, setSubject] = useState<SubjectId>('ha-final')
+  const [subject, setSubject] = useState<SubjectId>('patho-final')
   const [game, setGame] = useState<Game>(null)
   const [selectedChapters, setSelectedChapters] = useState<number[]>([])  // empty = all
   const stats = useStats()
@@ -155,7 +172,9 @@ export default function AvaPage() {
   const colors = COLOR_MAP[subject]
   const chapterList = Object.keys(subjectData.chapters).map(Number)
   const chapterNames = subjectData.chapters as Record<number, string>
-  const isFinal = subject === 'ha-final'
+  const isFinal = isFinalSubject(subject)
+  const isHAFinal = subject === 'ha-final'
+  const finalSubject = subject as FinalSubject
 
   // Active chapters: empty means all
   const activeChapters = useMemo(
@@ -227,6 +246,7 @@ export default function AvaPage() {
 
   const subjectQCount = ALL_QUESTIONS.filter(q => q.subject === subject).length
   const finalQCount = ALL_QUESTIONS.filter(q => q.subject === 'ha-final').length
+  const pfQCount = ALL_QUESTIONS.filter(q => q.subject === 'patho-final').length
 
   const backBar = (label: string) => (
     <div className="mb-5 flex items-center gap-3">
@@ -249,7 +269,7 @@ export default function AvaPage() {
         >
           All
         </button>
-        {isFinal && (
+        {isHAFinal && (
           <button
             onClick={() => setSelectedChapters([...FINAL_FOCUS])}
             className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${
@@ -301,21 +321,33 @@ export default function AvaPage() {
         {/* ─────── HOME ─────── */}
         {view === 'home' && (
           <div className="space-y-6">
-            {/* Final exam hero */}
+            {/* Final exam hero: Patho final (next up) */}
+            <button
+              onClick={() => pickSubject('patho-final')}
+              className="group relative w-full overflow-hidden rounded-3xl border border-indigo-400/50 bg-gradient-to-br from-indigo-600/30 via-violet-700/20 to-slate-900 p-6 text-left transition hover:border-indigo-300 hover:shadow-2xl hover:shadow-indigo-500/20"
+            >
+              <div className="absolute -right-6 -top-6 text-[110px] opacity-10">🧠</div>
+              <span className="inline-block rounded-full bg-yellow-400 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-slate-900">
+                Up next · Patho Final
+              </span>
+              <h2 className="mt-3 text-2xl font-black text-white sm:text-3xl">Pathophysiology Final</h2>
+              <p className="mt-1 text-sm text-indigo-200">The big one — you&apos;ve got this. 💜</p>
+              <p className="mt-3 max-w-xl text-sm text-slate-300">
+                {pfQCount} NCLEX questions · unfolding case studies · Normal-or-Not game · cram sheets — built from your Ch 6–20 + Life Span slides, plus fluids, electrolytes &amp; acid-base.
+              </p>
+              <p className="mt-4 text-sm font-bold text-indigo-300 transition group-hover:translate-x-1">Start studying →</p>
+            </button>
+
             <button
               onClick={() => pickSubject('ha-final')}
-              className="group relative w-full overflow-hidden rounded-3xl border border-sky-400/50 bg-gradient-to-br from-sky-600/30 via-indigo-700/20 to-slate-900 p-6 text-left transition hover:border-sky-300 hover:shadow-2xl hover:shadow-sky-500/20"
+              className="group flex w-full items-center gap-4 rounded-2xl border border-sky-400/30 bg-gradient-to-br from-sky-600/15 to-slate-900 p-4 text-left transition hover:border-sky-300"
             >
-              <div className="absolute -right-6 -top-6 text-[110px] opacity-10">🎓</div>
-              <span className="inline-block rounded-full bg-yellow-400 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-slate-900">
-                Final · Monday
+              <span className="text-3xl">🎓</span>
+              <span className="flex-1">
+                <span className="block font-bold text-white">Health Assessment Final</span>
+                <span className="block text-xs text-sky-200"><Countdown /> · {finalQCount} questions</span>
               </span>
-              <h2 className="mt-3 text-2xl font-black text-white sm:text-3xl">Health Assessment Final</h2>
-              <p className="mt-1 text-sm text-sky-200"><Countdown /></p>
-              <p className="mt-3 max-w-xl text-sm text-slate-300">
-                {finalQCount} NCLEX questions · unfolding case studies · Normal-or-Not game · cram sheets — built from your Ch 5–24 slides.
-              </p>
-              <p className="mt-4 text-sm font-bold text-sky-300 transition group-hover:translate-x-1">Start studying →</p>
+              <span className="text-xs font-semibold text-sky-300 transition group-hover:translate-x-0.5">Review →</span>
             </button>
 
             {totalWeak > 0 && (
@@ -329,7 +361,7 @@ export default function AvaPage() {
 
             <p className="pt-2 text-xs font-semibold uppercase tracking-widest text-slate-500">Earlier units</p>
             <div className="grid grid-cols-2 gap-4">
-              {(Object.keys(SUBJECTS) as SubjectId[]).filter((sid) => sid !== 'ha-final').map((sid) => {
+              {(Object.keys(SUBJECTS) as SubjectId[]).filter((sid) => !isFinalSubject(sid)).map((sid) => {
                 const s = SUBJECTS[sid]
                 const c = COLOR_MAP[sid]
                 const qCount = ALL_QUESTIONS.filter(q => q.subject === sid).length
@@ -370,7 +402,13 @@ export default function AvaPage() {
               <span className="ml-auto text-xs text-slate-500">{subjectQCount} questions</span>
             </div>
 
-            {isFinal && (
+            {subject === 'patho-final' && (
+              <p className="rounded-2xl border border-indigo-400/20 bg-indigo-400/5 p-3 text-xs text-indigo-100/90">
+                🧠 Built from your Patho final slides: <b>Ch 6, 7, 10–20 and Life Span: Older Adults</b>, plus <b>Ch 8 Fluids &amp; Electrolytes</b> and <b>Ch 9 Acid-Base</b>. Tap a chapter to focus, or study them all.
+              </p>
+            )}
+
+            {isHAFinal && (
               <p className="rounded-2xl border border-yellow-400/20 bg-yellow-400/5 p-3 text-xs text-yellow-100/90">
                 ⭐ <b>Final focus</b> = the 9 chapters you re-sent (5, 6, 7, 10, 12, 16, 17, 18–21, Peds). It&apos;s selected by default; tap <b>All</b> to include every chapter.
               </p>
@@ -493,7 +531,7 @@ export default function AvaPage() {
           <div>
             {backBar('NGN Case Studies')}
             {chapterPicker}
-            <CaseStudies chapters={activeChapters} chapterNames={chapterNames} />
+            <CaseStudies subject={finalSubject} chapters={activeChapters} chapterNames={chapterNames} />
           </div>
         )}
 
@@ -502,7 +540,7 @@ export default function AvaPage() {
           <div>
             {backBar('Normal or Not?')}
             {chapterPicker}
-            <NormalOrNot key={activeChapters.join()} chapters={activeChapters} />
+            <NormalOrNot key={subject + activeChapters.join()} subject={finalSubject} chapters={activeChapters} />
           </div>
         )}
 
@@ -513,7 +551,7 @@ export default function AvaPage() {
               {backBar('Cram Sheets')}
               {chapterPicker}
             </div>
-            <CramSheets chapters={activeChapters} chapterNames={chapterNames} />
+            <CramSheets subject={finalSubject} chapters={activeChapters} chapterNames={chapterNames} />
           </div>
         )}
 

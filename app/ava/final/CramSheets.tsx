@@ -1,7 +1,7 @@
 'use client'
 
 import { Fragment, useState } from 'react'
-import { FINAL_CRAM } from '.'
+import { FINAL_SETS, type FinalSubject } from './registry'
 
 function Bold({ text }: { text: string }) {
   const parts = text.split(/\*\*(.+?)\*\*/g)
@@ -12,10 +12,10 @@ function Bold({ text }: { text: string }) {
   )
 }
 
-const KEY = 'ava-cram-reviewed'
 
-export default function CramSheets({ chapters, chapterNames }: { chapters: number[]; chapterNames: Record<number, string> }) {
-  const sections = FINAL_CRAM.filter((s) => chapters.includes(s.chapter))
+export default function CramSheets({ subject, chapters, chapterNames }: { subject: FinalSubject; chapters: number[]; chapterNames: Record<number, string> }) {
+  const KEY = subject === 'ha-final' ? 'ava-cram-reviewed' : `ava-cram-reviewed-${subject}`
+  const sections = FINAL_SETS[subject].cram.filter((s) => chapters.includes(s.chapter))
   const [open, setOpen] = useState<number | null>(sections[0]?.chapter ?? null)
   // Only rendered after the user opens Cram Sheets (client-side), so reading storage here is safe.
   const [reviewed, setReviewed] = useState<number[]>(() => {

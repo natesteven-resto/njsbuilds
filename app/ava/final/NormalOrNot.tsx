@@ -1,18 +1,19 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { FINAL_FINDINGS } from '.'
+import { FINAL_SETS, type FinalSubject } from './registry'
 import { shuffle } from '../lib'
 import { getBest, setBest } from '../progress'
 
 const LIVES = 3
 
-export default function NormalOrNot({ chapters }: { chapters: number[] }) {
+export default function NormalOrNot({ subject, chapters }: { subject: FinalSubject; chapters: number[] }) {
+  const bestKey = subject === 'ha-final' ? 'normal-or-not' : `normal-or-not-${subject}`
   const [seed, setSeed] = useState(0)
   const deck = useMemo(
-    () => shuffle(FINAL_FINDINGS.filter((f) => chapters.includes(f.chapter))),
+    () => shuffle(FINAL_SETS[subject].findings.filter((f) => chapters.includes(f.chapter))),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [chapters, seed],
+    [subject, chapters, seed],
   )
   const [i, setI] = useState(0)
   const [lives, setLives] = useState(LIVES)
@@ -22,7 +23,7 @@ export default function NormalOrNot({ chapters }: { chapters: number[] }) {
   const [best, setBestState] = useState(0)
   const [misses, setMisses] = useState<typeof deck>([])
 
-  useEffect(() => setBestState(getBest('normal-or-not')), [])
+  useEffect(() => setBestState(getBest(bestKey)), [bestKey])
 
   const over = lives <= 0 || (deck.length > 0 && i >= deck.length)
   const f = deck[i]
@@ -52,10 +53,10 @@ export default function NormalOrNot({ chapters }: { chapters: number[] }) {
 
   useEffect(() => {
     if (over) {
-      setBest('normal-or-not', score)
-      setBestState(getBest('normal-or-not'))
+      setBest(bestKey, score)
+      setBestState(getBest(bestKey))
     }
-  }, [over, score])
+  }, [over, score, bestKey])
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {

@@ -45,6 +45,16 @@ const COLOR_MAP = {
     progress: 'bg-rose-400',
     streak: 'bg-rose-500/20 text-rose-300',
   },
+  'patho-final': {
+    border: 'border-indigo-500/40',
+    borderHover: 'hover:border-indigo-400',
+    bg: 'bg-indigo-600/20',
+    text: 'text-indigo-300',
+    tabActive: 'border-indigo-400 bg-indigo-500/20 text-white',
+    btn: 'bg-indigo-600 hover:bg-indigo-500',
+    progress: 'bg-indigo-400',
+    streak: 'bg-indigo-500/20 text-indigo-300',
+  },
   'ha-final': {
     border: 'border-sky-500/40',
     borderHover: 'hover:border-sky-400',

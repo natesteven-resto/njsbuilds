@@ -1,5 +1,6 @@
 import { QUESTIONS, type Question } from './questions'
 import { FINAL_QUESTIONS } from './final'
+import { PF_QUESTIONS } from './patho-final'
 
 export { QUESTIONS }
 export type { Question }
@@ -41,9 +42,34 @@ export const ALL_QUESTIONS: Question[] = [
   ...FN_QUESTIONS,
   ...MATH_QUESTIONS,
   ...FINAL_QUESTIONS,
+  ...PF_QUESTIONS,
 ]
 
 export const SUBJECTS = {
+  'patho-final': {
+    id: 'patho-final' as const,
+    name: 'Pathophysiology Final',
+    icon: '🧠',
+    color: 'indigo',
+    chapters: {
+      6: 'Genetic & Developmental Disorders',
+      7: 'Cellular Proliferation & Cancer',
+      8: 'Fluid & Electrolyte Balance',
+      9: 'Acid-Base Balance',
+      10: 'Neuronal Transmission',
+      11: 'Mood, Attention & Behavior',
+      12: 'Somatic & Sensory Function',
+      13: 'Hormonal Regulation',
+      14: 'Reproductive Function',
+      15: 'Ventilation & Diffusion',
+      16: 'Perfusion',
+      17: 'Nutrition',
+      18: 'Elimination',
+      19: 'Degenerative Changes in Aging',
+      20: 'Integrated Concepts: Diabetes',
+      21: 'Life Span: Older Adults',
+    },
+  },
   'ha-final': {
     id: 'ha-final' as const,
     name: 'Health Assessment Final',

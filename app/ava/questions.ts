@@ -1,6 +1,6 @@
 export type Question = {
   id: string
-  subject: 'patho' | 'health-assessment' | 'foundations' | 'math' | 'ha-final'
+  subject: 'patho' | 'health-assessment' | 'foundations' | 'math' | 'ha-final' | 'patho-final'
   chapter: number
   type: 'mc' | 'tf' | 'sata' | 'priority'
   question: string

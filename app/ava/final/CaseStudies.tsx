@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { FINAL_CASES } from '.'
+import { FINAL_SETS, type FinalSubject } from './registry'
 import type { CaseStudy, CaseStep } from './types'
 import { recordAnswer } from '../progress'
 import { shuffle } from '../lib'
@@ -20,8 +20,8 @@ function sameSet(a: number[], b: number[]) {
   return a.length === b.length && a.every((x) => b.includes(x))
 }
 
-export default function CaseStudies({ chapters, chapterNames }: { chapters: number[]; chapterNames: Record<number, string> }) {
-  const cases = useMemo(() => FINAL_CASES.filter((c) => chapters.includes(c.chapter)), [chapters])
+export default function CaseStudies({ subject, chapters, chapterNames }: { subject: FinalSubject; chapters: number[]; chapterNames: Record<number, string> }) {
+  const cases = useMemo(() => FINAL_SETS[subject].cases.filter((c) => chapters.includes(c.chapter)), [subject, chapters])
   const [active, setActive] = useState<CaseStudy | null>(null)
 
   if (active) return <CasePlayer key={active.id} c={active} onExit={() => setActive(null)} chapterName={chapterNames[active.chapter]} />
