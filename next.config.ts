@@ -10,8 +10,11 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
-      { source: '/doorbooks', destination: '/propman', permanent: true },
-      { source: '/doorbooks/:path*', destination: '/propman/:path*', permanent: true },
+      // PropMan moved to its own site, renamed Rackrenter (Dec 2026).
+      { source: '/propman', destination: 'https://rackrenter.com/', permanent: true },
+      { source: '/propman/:path*', destination: 'https://rackrenter.com/:path*', permanent: true },
+      { source: '/doorbooks', destination: 'https://rackrenter.com/', permanent: true },
+      { source: '/doorbooks/:path*', destination: 'https://rackrenter.com/:path*', permanent: true },
     ]
   },
   serverExternalPackages: ['@react-pdf/renderer'],
