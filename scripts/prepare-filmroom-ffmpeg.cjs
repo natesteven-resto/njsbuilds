@@ -8,10 +8,11 @@ const { pipeline } = require('node:stream/promises')
 const { execFileSync } = require('node:child_process')
 const { tmpdir } = require('node:os')
 const path = require('node:path')
-const release = 'autobuild-2026-11-23-12-43'
-const name = 'ffmpeg-n8.1.3-39-g660b5aa7db-linux64-gpl-8.1'
-const archiveHash = '255b73431adc3c14f91533b6cf08090c0b1314f6789761140a196f820f6347a2'
-const binaryHash = 'f281e0f852a24f7331e3b0af32443832b195b5625f21fb449d1911117823db8f'
+// Pinned to a month-end autobuild: FFmpeg-Builds deletes daily builds after ~2 weeks but keeps the last one of each month.
+const release = 'autobuild-2026-10-31-12-59'
+const name = 'ffmpeg-n8.1.3-27-g8dca1586f4-linux64-gpl-8.1'
+const archiveHash = '41e9c565594c390622cf968d82fa4135d9e9a11d06c1515644288cbc844e3380'
+const binaryHash = '6ad8e7b802374502e927fdcf6de8019f4f24cac3c80fbfe3b41eda6f08648b55'
 const url = 'https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/' + release + '/' + name + '.tar.xz'
 const destination = path.resolve(__dirname, '../vendor/filmroom-ffmpeg')
 async function digest(file) {

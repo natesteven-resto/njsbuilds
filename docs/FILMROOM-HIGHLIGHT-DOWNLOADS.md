@@ -28,7 +28,7 @@ No database migration, public storage, permanent export copy, or new cloud servi
 
 ## Encoder packaging
 
-scripts/prepare-filmroom-ffmpeg.cjs runs at root postinstall for Linux x64. It pins both archive and executable SHA-256 for the maintained FFmpeg 8.1 stable-branch build n8.1.3-39-g660b5aa7db, archived November 23, 2026 by FFmpeg-Builds. This avoids the stale FFmpeg 6.0/6.1.1 binaries in ffmpeg-static. Only the checksum-verified executable and its license are prepared under ignored vendor/filmroom-ffmpeg/. No host package manager changes occur.
+scripts/prepare-filmroom-ffmpeg.cjs runs at root postinstall for Linux x64. It pins both archive and executable SHA-256 for the maintained FFmpeg 8.1 stable-branch build n8.1.3-27-g8dca1586f4 from the October 31, 2026 month-end autobuild (FFmpeg-Builds deletes daily builds after about two weeks but keeps month-end ones; the November 23 pin disappeared on 2026-12-09). This avoids the stale FFmpeg 6.0/6.1.1 binaries in ffmpeg-static. Only the checksum-verified executable and its license are prepared under ignored vendor/filmroom-ffmpeg/. No host package manager changes occur.
 
 The route traces the executable explicitly and excludes unrelated public videos/build documents. Check the exact deployed function bundle stays below Vercel's limit. A local Mac build verifies tracing, not Linux execution.
 
