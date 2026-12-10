@@ -9,7 +9,7 @@ import { buildAgenda, upcoming, type AgendaItem, type AgendaKind } from '../_lib
 import { addDays, fmtDate, monthKey, monthLabel, today } from '../_lib/dates'
 import { lastLetter } from '../_lib/letters'
 import { fmtMoney, pct } from '../_lib/money'
-import { occupancy, rentStatus } from '../_lib/reports'
+import { isManaged, occupancy, rentStatus } from '../_lib/reports'
 import { completeReminder, setFeeWaived, undoCompleteReminder, useDB, useHydrated } from '../_lib/store'
 
 const ICONS: Record<AgendaKind, LucideIcon> = { rent: Wallet, lease: FileClock, issue: Wrench, reminder: BellRing, vacancy: DoorOpen, deposit: PiggyBank, loan: Landmark, files: FolderOpen }
@@ -30,8 +30,11 @@ export default function TodayPage() {
   const week = useMemo(() => upcoming(db, 14, on), [db, on])
   const rent = useMemo(() => rentStatus(db, monthKey(on)), [db, on])
   const properties = db.properties.filter((p) => !p.archived)
-  const doors = properties.reduce((a, p) => a + p.units.length, 0)
-  const occupied = properties.reduce((a, p) => a + occupancy(p, db.tenants).occupied, 0)
+  // Doors a management company runs aren't yours to fill, so they're counted on their own.
+  const selfRun = properties.filter((p) => !isManaged(p))
+  const doors = selfRun.reduce((a, p) => a + p.units.length, 0)
+  const occupied = selfRun.reduce((a, p) => a + occupancy(p, db.tenants).occupied, 0)
+  const managedDoors = properties.reduce((a, p) => a + (isManaged(p) ? p.units.length : 0), 0)
   const openIssues = db.issues.filter((i) => i.status !== 'done').length
 
   if (!hydrated) {
@@ -117,9 +120,12 @@ export default function TodayPage() {
           <span className="db-kpi-foot">{db.issues.filter((i) => i.status !== 'done' && i.priority === 'urgent').length} urgent</span>
         </Link>
         <Link href="/propman/properties" className="db-card db-kpi" style={{ textDecoration: 'none', color: 'inherit' }}>
-          <span className="db-kpi-label">Occupied</span>
-          <span className="db-kpi-value db-num">{occupied}/{doors}</span>
-          <span className="db-kpi-foot">{doors - occupied === 0 ? 'Every door rented' : doors - occupied + ' vacant'}</span>
+          <span className="db-kpi-label">{doors ? 'Occupied' : 'Managed'}</span>
+          <span className="db-kpi-value db-num">{doors ? occupied + '/' + doors : managedDoors}</span>
+          <span className="db-kpi-foot">{[
+            doors ? (doors - occupied === 0 ? 'Every door rented' : doors - occupied + ' vacant') : (managedDoors === 1 ? 'door' : 'doors') + ' run by a manager',
+            doors && managedDoors ? managedDoors + ' managed' : '',
+          ].filter(Boolean).join(' \u00b7 ')}</span>
         </Link>
       </div>
 

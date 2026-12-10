@@ -52,6 +52,7 @@ create table public.properties (
   land_value bigint check (land_value >= 0),          -- for depreciation: land isn't depreciated
   closing_costs bigint check (closing_costs >= 0),
   in_service_date date,                               -- first rented, if later than purchase
+  managed_by text not null default '',                -- management company that runs it ('' = the landlord does)
   archived boolean not null default false,
   created_at timestamptz not null default now(),
   unique (id, book_id)

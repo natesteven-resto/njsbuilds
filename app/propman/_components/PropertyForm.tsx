@@ -7,12 +7,14 @@ import { addProperty, uid, updateProperty, useDB } from '../_lib/store'
 import { PROPERTY_COLORS, PROPERTY_TYPES, type Property, type PropertyType, type Unit } from '../_lib/types'
 import { Modal } from './Modal'
 import { formatZip, US_STATES } from '../_lib/format'
+import { isManagerAccount } from '../_lib/vendors'
 
 interface UnitDraft { id: string; label: string; rent: string }
 
 interface Draft {
   name: string; address: string; city: string; state: string; zip: string; type: PropertyType; color: string
   purchasePrice: string; purchaseDate: string; units: UnitDraft[]
+  managed: boolean; managedBy: string
 }
 
 function fromProperty(p?: Property, nextColor?: string): Draft {
@@ -20,12 +22,13 @@ function fromProperty(p?: Property, nextColor?: string): Draft {
     name: p?.name ?? '', address: p?.address ?? '', city: p?.city ?? '', state: p?.state ?? '', zip: p?.zip ?? '',
     type: p?.type ?? 'single', color: p?.color ?? nextColor ?? PROPERTY_COLORS[0],
     purchasePrice: p?.purchasePrice ? centsToInput(p.purchasePrice) : '', purchaseDate: p?.purchaseDate ?? '',
+    managed: !!p?.managedBy?.trim(), managedBy: p?.managedBy ?? '',
     units: (p?.units ?? [{ id: uid(), label: 'Main', rent: 0 }]).map((u) => ({ id: u.id, label: u.label, rent: u.rent ? centsToInput(u.rent) : '' })),
   }
 }
 
 /** Details to start a new property from, e.g. an address read off a manager's report. */
-export interface PropertyPrefill { name?: string; address?: string; city?: string; state?: string; zip?: string; units?: string[] }
+export interface PropertyPrefill { name?: string; address?: string; city?: string; state?: string; zip?: string; units?: string[]; managedBy?: string }
 
 function fromPrefill(f: PropertyPrefill, color: string): Draft {
   const base = fromProperty(undefined, color)
@@ -36,6 +39,7 @@ function fromPrefill(f: PropertyPrefill, color: string): Draft {
     name: f.name?.trim() || f.address?.trim() || '', address: f.address?.trim() ?? '', city: f.city?.trim() ?? '',
     state: US_STATES.some((x) => x.code === st) ? st : '', zip: formatZip(f.zip ?? ''),
     type: units.length > 1 ? 'multi' : 'single',
+    managed: !!f.managedBy?.trim(), managedBy: f.managedBy?.trim() ?? '',
     units: units.length ? units.map((label) => ({ id: uid(), label, rent: '' })) : base.units,
   }
 }
@@ -47,6 +51,11 @@ export function PropertyForm({ edit, prefill, onClose, onSaved }: { edit?: Prope
     return !edit && prefill ? fromPrefill(prefill, color) : fromProperty(edit, color)
   })
   const [error, setError] = useState('')
+  // Companies already in the books (manager report accounts and other properties), to pick from.
+  const knownManagers = [...new Set([
+    ...db.properties.map((p) => p.managedBy?.trim() ?? ''),
+    ...db.transactions.filter((t) => isManagerAccount(t.account)).map((t) => t.account.trim().replace(/^managed by /i, '')),
+  ].filter((x) => x && x.toLowerCase() !== 'property manager'))].sort()
   const patch = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }))
   const patchUnit = (id: string, p: Partial<UnitDraft>) => setD((x) => ({ ...x, units: x.units.map((u) => (u.id === id ? { ...u, ...p } : u)) }))
 
@@ -57,11 +66,13 @@ export function PropertyForm({ edit, prefill, onClose, onSaved }: { edit?: Prope
     e.preventDefault()
     if (!d.name.trim()) { setError('Give the property a name.'); return }
     if (d.units.length === 0) { setError('Add at least one unit.'); return }
+    if (d.managed && !d.managedBy.trim()) { setError('Name the management company, or switch back to “I do”.'); return }
     const units: Unit[] = d.units.map((u) => ({ id: u.id, label: u.label.trim() || 'Unit', rent: parseMoney(u.rent) ?? 0 }))
     const price = parseMoney(d.purchasePrice)
     const payload = {
       name: d.name.trim(), address: d.address.trim(), city: d.city.trim(), state: d.state.trim().toUpperCase(), zip: d.zip.trim(),
       type: d.type, color: d.color, units, purchasePrice: price && price > 0 ? price : undefined, purchaseDate: d.purchaseDate || undefined,
+      managedBy: d.managed ? d.managedBy.trim() : undefined,
     }
     if (edit) {
       updateProperty(edit.id, payload)
@@ -122,6 +133,22 @@ export function PropertyForm({ edit, prefill, onClose, onSaved }: { edit?: Prope
         </div>
 
         <div className="db-field">
+          <span className="db-label">Who finds tenants and collects rent?</span>
+          <div className="db-seg" role="group" aria-label="Who runs it" style={{ justifySelf: 'start' }}>
+            <button type="button" aria-pressed={!d.managed} onClick={() => patch({ managed: false })}>I do</button>
+            <button type="button" aria-pressed={d.managed} onClick={() => patch({ managed: true })}>A management company</button>
+          </div>
+          {d.managed && (
+            <>
+              <input id="p-manager" className="db-input" style={{ marginTop: 8 }} value={d.managedBy} onChange={(e) => patch({ managedBy: e.target.value })}
+                placeholder="Company name" aria-label="Management company" list="p-managers" autoComplete="off" />
+              {knownManagers.length > 0 && <datalist id="p-managers">{knownManagers.map((m) => <option key={m} value={m} />)}</datalist>}
+              <div className="db-help" style={{ marginTop: 6 }}>PropMan won&rsquo;t ask you to find tenants, chase rent or renew leases here. Their monthly statement goes in through Import.</div>
+            </>
+          )}
+        </div>
+
+        <div className="db-field">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
             <span className="db-label" style={{ margin: 0 }}>Units &amp; rent</span>
             <button type="button" className="db-btn db-btn-sm" onClick={addUnit}><Plus /> Add unit</button>
@@ -135,7 +162,7 @@ export function PropertyForm({ edit, prefill, onClose, onSaved }: { edit?: Prope
               </div>
             ))}
           </div>
-          <div className="db-help" style={{ marginTop: 6 }}>Add tenants from the property page once it’s saved.</div>
+          <div className="db-help" style={{ marginTop: 6 }}>{d.managed ? 'Tenants are optional on a managed property.' : 'Add tenants from the property page once it’s saved.'}</div>
         </div>
 
         {error && <div className="db-error" role="alert">{error}</div>}

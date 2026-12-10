@@ -55,3 +55,6 @@ PropMan does **not** use the `service_role` key or the database password. Don't 
 ## Testing the security rules
 `schema-test.mjs` runs the schema in an in-memory Postgres and checks landlord isolation, anonymous
 access, the tenant portal and claim abuse (47 checks). See the comment at the top of the file to run it.
+
+## 7. Managed properties
+Run `_docs/managed.sql` in the SQL editor (adds `properties.managed_by`). Done on the live project 2026-12-09.

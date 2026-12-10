@@ -24,7 +24,7 @@ export function toRows(db: DB, bookId: string): Rows {
     properties: db.properties.map((p) => ({
       id: p.id, book_id: bookId, name: p.name, address: p.address, city: p.city, state: p.state, zip: p.zip, type: p.type,
       color: p.color, purchase_price: n(p.purchasePrice), purchase_date: n(p.purchaseDate),
-      land_value: n(p.landValue), closing_costs: n(p.closingCosts), in_service_date: n(p.inServiceDate), archived: !!p.archived, created_at: iso(p.createdAt),
+      land_value: n(p.landValue), closing_costs: n(p.closingCosts), in_service_date: n(p.inServiceDate), managed_by: p.managedBy?.trim() ?? '', archived: !!p.archived, created_at: iso(p.createdAt),
     })),
     units: db.properties.flatMap((p) => p.units.map((u, i) => ({ id: u.id, book_id: bookId, property_id: p.id, label: u.label, rent: u.rent, sort: i }))),
     loans: db.loans.map((l) => ({
@@ -105,7 +105,7 @@ export function fromRows(rows: Rows, book: BookRow, prev: DB, state: RowsState =
     type: p.type as Property['type'], color: p.color as string, purchasePrice: (p.purchase_price as number | null) ?? undefined,
     purchaseDate: d(p.purchase_date),
     landValue: p.land_value == null ? undefined : Number(p.land_value), closingCosts: p.closing_costs == null ? undefined : Number(p.closing_costs),
-    inServiceDate: d(p.in_service_date), archived: !!p.archived, createdAt: ms(p.created_at),
+    inServiceDate: d(p.in_service_date), managedBy: (p.managed_by as string | null | undefined)?.trim() || undefined, archived: !!p.archived, createdAt: ms(p.created_at),
     units: (units.get(p.id) ?? []).sort((a, b) => (a.sort as number) - (b.sort as number)).map((u) => ({ id: u.id, label: u.label as string, rent: Number(u.rent) })),
   }))
   const loans: Loan[] = rows.loans.map((l) => ({

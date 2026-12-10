@@ -222,7 +222,7 @@ export function rentStatus(db: DB, month: string): RentStatus {
   const byProperty: RentStatus['byProperty'] = []
   let expected = 0, collected = 0, unitsExpected = 0, unitsPaid = 0
   for (const p of db.properties) {
-    if (p.archived) continue
+    if (p.archived || isManaged(p)) continue
     const occupied = p.units.filter((u) => currentTenant(db.tenants, u.id) && u.rent > 0)
     const exp = occupied.reduce((a, u) => a + u.rent, 0)
     const paidByUnit = new Map<string, number>()
@@ -276,6 +276,9 @@ export function currentTenant(tenants: Tenant[], unitId: string, on: string = to
   return best
 }
 
+/** A management company runs it: they find tenants and collect rent, so PropMan doesn't chase either. */
+export const isManaged = (p: Property): boolean => !!p.managedBy?.trim()
+
 export function occupancy(p: Property, tenants: Tenant[]): { occupied: number; total: number } {
   return { occupied: p.units.filter((u) => currentTenant(tenants, u.id)).length, total: p.units.length }
 }
@@ -316,7 +319,7 @@ export function rentLines(db: DB, month: string, on: string = today()): RentLine
   const lines: RentLine[] = []
   const grace = db.settings.graceDays ?? 5
   for (const p of db.properties) {
-    if (p.archived) continue
+    if (p.archived || isManaged(p)) continue
     for (const u of p.units) {
       const tenant = currentTenant(db.tenants, u.id, on)
       if (!tenant || u.rent <= 0) continue

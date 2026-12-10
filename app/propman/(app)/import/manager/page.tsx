@@ -13,14 +13,15 @@ import { takeHandOff } from '../../../_lib/handoff'
 import { fmtMoney } from '../../../_lib/money'
 import { checkTotals, prepareFile, readReport, reportProperties, toReview, toTransactions, type ReviewLine } from '../../../_lib/pmreport'
 import { REPORT_CATEGORIES, type ReportResult } from '../../../_lib/pmreport-schema'
-import { addTransactions, getDB, removeTransactions, useDB, useHydrated } from '../../../_lib/store'
+import { isManaged } from '../../../_lib/reports'
+import { addTransactions, getDB, removeTransactions, updateProperty, useDB, useHydrated } from '../../../_lib/store'
 import type { DB, Property } from '../../../_lib/types'
 
 type Stage =
   | { at: 'pick' }
   | { at: 'reading'; fileName: string; started: number }
   | { at: 'review'; file: File; result: ReportResult; lines: ReviewLine[] }
-  | { at: 'done'; ids: string[]; count: number; manager: string }
+  | { at: 'done'; ids: string[]; count: number; manager: string; propertyIds: string[] }
 
 const PICKABLE = CATEGORIES.filter((c) => (REPORT_CATEGORIES as readonly string[]).includes(c.id))
 
@@ -59,6 +60,14 @@ export default function ManagerReportPage() {
 
   // ── Done ──
   if (stage.at === 'done') {
+    // Properties on this report not yet marked as run by a manager: offer to mark them, so Today stops
+    // asking for tenants and rent there. Only when the report named the company.
+    const named = stage.manager !== 'property manager'
+    const unmarked = named ? properties.filter((p) => stage.propertyIds.includes(p.id) && !isManaged(p)) : []
+    const markAll = () => {
+      for (const p of unmarked) updateProperty(p.id, { managedBy: stage.manager })
+      toast(unmarked.length === 1 ? unmarked[0].name + ' is marked as managed by ' + stage.manager : unmarked.length + ' properties marked as managed by ' + stage.manager)
+    }
     return (
       <div className="db-page" style={{ gap: 14, maxWidth: 640 }}>
         <div className="db-card db-card-pad" style={{ textAlign: 'center', display: 'grid', gap: 10, justifyItems: 'center', padding: '32px 20px' }}>
@@ -71,6 +80,21 @@ export default function ManagerReportPage() {
             <button type="button" className="db-btn db-btn-ghost" onClick={() => { removeTransactions(stage.ids); toast('Removed them'); setStage({ at: 'pick' }) }}><Undo2 /> Undo</button>
           </div>
         </div>
+        {unmarked.length > 0 && (
+          <div className="db-card db-card-pad" style={{ display: 'grid', gap: 10 }}>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+              <Building2 style={{ width: 18, height: 18, flex: 'none', marginTop: 2, color: 'var(--db-brand2)' }} />
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontWeight: 700 }}>Does {stage.manager} run {unmarked.length === 1 ? unmarked[0].name : 'these properties'}?</div>
+                <div className="db-sub" style={{ marginTop: 2 }}>
+                  {unmarked.length > 1 && <>{unmarked.map((p) => p.name).join(', ')}. </>}
+                  If so, PropMan stops asking you to find tenants, chase rent or renew leases there. You can change it on the property any time.
+                </div>
+              </div>
+            </div>
+            <button type="button" className="db-btn" style={{ justifySelf: 'start' }} onClick={markAll}><Check /> Yes, mark {unmarked.length === 1 ? 'it' : 'them'} as managed</button>
+          </div>
+        )}
       </div>
     )
   }
@@ -150,7 +174,7 @@ export default function ManagerReportPage() {
     const fileId = saved && saved.ok ? saved.id : undefined
     const txs = addTransactions(toTransactions(result, lines, fileId, getDB()))
     setBusy(false)
-    setStage({ at: 'done', ids: txs.map((t) => t.id), count: txs.length, manager: result.manager || 'property manager' })
+    setStage({ at: 'done', ids: txs.map((t) => t.id), count: txs.length, manager: result.manager || 'property manager', propertyIds: [...new Set(txs.map((t) => t.propertyId))] })
   }
 
   return (
@@ -244,7 +268,7 @@ export default function ManagerReportPage() {
 
       {addingRp && (
         <PropertyForm
-          prefill={{ name: addingRp.address || addingRp.label, address: addingRp.address, city: addingRp.city, state: addingRp.state, zip: addingRp.zip, units: addingRp.units }}
+          prefill={{ name: addingRp.address || addingRp.label, address: addingRp.address, city: addingRp.city, state: addingRp.state, zip: addingRp.zip, units: addingRp.units, managedBy: result.manager || undefined }}
           onClose={() => setAdding(null)}
           onSaved={(p) => { assign(addingRp.label, p); toast('Added ' + p.name + ' and moved its lines there') }}
         />

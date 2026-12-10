@@ -12,7 +12,7 @@
 // A projected item is dropped for a month once the real one is in the books.
 
 import { addDays, addMonths, daysInMonth, monthKey, pad2, parseISO } from './dates'
-import { currentTenant } from './reports'
+import { currentTenant, isManaged } from './reports'
 import type { DB, ForecastItem, Transaction } from './types'
 import { isCardAccount, isManagerAccount } from './vendors'
 
@@ -90,8 +90,11 @@ export function forecastSources(db: DB, on: string): Source[] {
   const live = new Set(db.properties.filter((p) => !p.archived).map((p) => p.id))
   const since120 = addDays(on, -120)
 
-  // Properties a manager runs: their rent reaches you as a payout instead.
-  const managed = new Set(db.transactions.filter((t) => isManagerAccount(t.account) && t.date >= since120).map((t) => t.propertyId))
+  // Properties a manager runs (marked on the property, or with recent manager statements): their rent reaches you as a payout instead.
+  const managed = new Set([
+    ...db.properties.filter(isManaged).map((p) => p.id),
+    ...db.transactions.filter((t) => isManagerAccount(t.account) && t.date >= since120).map((t) => t.propertyId),
+  ])
 
   // Rent you collect yourself.
   for (const p of db.properties) {

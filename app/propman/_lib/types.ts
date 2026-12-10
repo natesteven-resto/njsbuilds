@@ -114,6 +114,8 @@ export interface Property {
   inServiceDate?: string
   /** Accent color used for chips, charts and cards. */
   color: string
+  /** The property management company that runs it day to day (finds tenants, collects rent). Empty = you do. */
+  managedBy?: string
   createdAt: number
   archived?: boolean
 }

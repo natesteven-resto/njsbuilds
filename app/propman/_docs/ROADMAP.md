@@ -175,6 +175,16 @@ Still to do in Phase 2:
 - Saved in `settings.forecast` → `books.forecast` jsonb (column added 2026-12-04).
 
 
+## Managed properties (built 2026-12-09)
+- **Who finds tenants and collects rent?** on the property form: **I do** (default) or **A management company** + its
+  name (`Property.managedBy`, `properties.managed_by`; `_docs/managed.sql`, run on the live project 2026-12-09).
+- A managed property gets no vacancy, rent due/late, late fee, lease ending or deposit-to-settle items on Today, and
+  is left out of the rent tile and occupancy (Today: "3/4 · 2 managed"). Units without a tenant read "Managed by X";
+  tenants there are optional. `isManaged()` in `_lib/reports.ts`; `rentLines` / `rentStatus` skip managed properties.
+- Cash flow treats it as paid through the manager (as it already guessed from recent "Managed by …" entries).
+- Manager reports: properties added from a report start as managed by that company, and after an import PropMan
+  offers to mark the report's other properties as managed.
+
 ## Companies
 - [x] One account, several companies (QuickBooks-style switcher at the top of the sidebar). Each company is its own books row; nothing is shared. Switching reloads the app.
 - [ ] Rename / delete a company from Settings (rename works today via Business name).

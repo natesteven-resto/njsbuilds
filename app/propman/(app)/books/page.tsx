@@ -12,7 +12,7 @@ import { TxList } from '../../_components/TxList'
 import { useUI } from '../../_components/ui'
 import { lastNMonths, monthLabel, rangeLabel, today } from '../../_lib/dates'
 import { fmtMoney, pct } from '../../_lib/money'
-import { expenseBreakdown, filterTx, monthlySeries, occupancy, rentStatus, totals } from '../../_lib/reports'
+import { expenseBreakdown, filterTx, isManaged, monthlySeries, occupancy, rentStatus, totals } from '../../_lib/reports'
 import { useDB, useHydrated } from '../../_lib/store'
 
 export default function BooksPage() {
@@ -103,7 +103,7 @@ export default function BooksPage() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                   <div style={{ minWidth: 0 }}>
                     <div className="db-prop-name" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name}</div>
-                    <div className="db-prop-addr">{p.address}{p.city ? ', ' + p.city : ''} &middot; {occ.occupied}/{occ.total} occupied</div>
+                    <div className="db-prop-addr">{p.address}{p.city ? ', ' + p.city : ''} &middot; {isManaged(p) ? 'managed by ' + p.managedBy : occ.occupied + '/' + occ.total + ' occupied'}</div>
                   </div>
                   <Sparkline values={spark} color={p.color} width={90} height={30} />
                 </div>

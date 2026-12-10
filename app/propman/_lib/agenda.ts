@@ -6,7 +6,7 @@ import { fmtMoney } from './money'
 import { depositsDue } from './deposits'
 import { needsAttention } from './docs'
 import { loanThisMonth } from './loans'
-import { currentTenant, rentLines, type RentLine } from './reports'
+import { currentTenant, isManaged, rentLines, type RentLine } from './reports'
 import type { DB, Issue, Property, Reminder, Tenant, Unit } from './types'
 
 export type AgendaTone = 'urgent' | 'soon' | 'info'
@@ -57,10 +57,10 @@ export function buildAgenda(db: DB, on: string = today()): AgendaItem[] {
     })
   }
 
-  // Deposits to settle after a move-out
+  // Deposits to settle after a move-out (a manager holds and returns the deposits on the places they run)
   for (const d of depositsDue(db, on)) {
     const p = props.get(d.tenant.propertyId)
-    if (!p) continue
+    if (!p || isManaged(p)) continue
     const u = p.units.find((x) => x.id === d.tenant.unitId)
     items.push({
       id: 'deposit:' + d.tenant.id,
@@ -92,10 +92,10 @@ export function buildAgenda(db: DB, on: string = today()): AgendaItem[] {
     })
   }
 
-  // Leases
+  // Leases (a manager handles renewals on the places they run)
   for (const t of db.tenants) {
     const p = props.get(t.propertyId)
-    if (!p || !t.leaseEnd || t.moveOut) continue
+    if (!p || isManaged(p) || !t.leaseEnd || t.moveOut) continue
     if (currentTenant(db.tenants, t.unitId, on)?.id !== t.id) continue
     const days = daysBetween(on, t.leaseEnd)
     if (days > LEASE_WARN_DAYS) continue
@@ -157,8 +157,9 @@ export function buildAgenda(db: DB, on: string = today()): AgendaItem[] {
     })
   }
 
-  // Vacancies
+  // Vacancies (a manager finds the tenants on the places they run)
   for (const p of props.values()) {
+    if (isManaged(p)) continue
     for (const u of p.units) {
       if (currentTenant(db.tenants, u.id, on)) continue
       items.push({
@@ -203,7 +204,8 @@ export function upcoming(db: DB, days: number, on: string = today()): UpcomingIt
     if (i.status !== 'done' && within(i.scheduledFor)) out.push({ date: i.scheduledFor!, title: i.title, detail: (props.get(i.propertyId)?.name ?? '') + (i.vendor ? ' · ' + i.vendor : ''), kind: 'issue', href: '/propman/maintenance/' + i.id })
   }
   for (const t of db.tenants) {
-    if (t.moveOut || !within(t.leaseEnd)) continue
+    const p = props.get(t.propertyId)
+    if (t.moveOut || (p && isManaged(p)) || !within(t.leaseEnd)) continue
     out.push({ date: t.leaseEnd!, title: 'Lease ends · ' + t.name, detail: props.get(t.propertyId)?.name ?? '', kind: 'lease', href: '/propman/tenants/' + t.id })
   }
   for (const l of db.loans) {

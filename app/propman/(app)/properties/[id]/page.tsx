@@ -15,7 +15,7 @@ import { TxList } from '../../../_components/TxList'
 import { useUI } from '../../../_components/ui'
 import { fmtDate, lastNMonths, rangeLabel, today } from '../../../_lib/dates'
 import { fmtMoney, pct } from '../../../_lib/money'
-import { currentTenant, expenseBreakdown, filterTx, monthlyRentRoll, monthlySeries, occupancy, rentStatus, totals } from '../../../_lib/reports'
+import { currentTenant, expenseBreakdown, filterTx, isManaged, monthlyRentRoll, monthlySeries, occupancy, rentStatus, totals } from '../../../_lib/reports'
 import { deleteProperty, useDB, useHydrated } from '../../../_lib/store'
 import { ISSUE_STATUSES, PROPERTY_TYPES } from '../../../_lib/types'
 
@@ -51,6 +51,7 @@ export default function PropertyDetailPage() {
   }
 
   const occ = occupancy(property, db.tenants)
+  const managed = isManaged(property)
   const issues = db.issues.filter((i) => i.propertyId === property.id && i.status !== 'done')
   const reminders = db.reminders.filter((r) => r.propertyId === property.id && !(r.repeat === 'none' && r.completed.length > 0)).sort((a, b) => a.due.localeCompare(b.due))
   const type = PROPERTY_TYPES.find((x) => x.id === property.type)?.label ?? property.type
@@ -73,7 +74,7 @@ export default function PropertyDetailPage() {
             <span style={{ width: 10, alignSelf: 'stretch', borderRadius: 6, background: property.color, flex: 'none' }} />
             <div style={{ minWidth: 0 }}>
               <h1 className="db-h1 db-display" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{property.name}</h1>
-              <div className="db-sub">{[property.address, property.city, property.state, property.zip].filter(Boolean).join(', ')} &middot; {type}{property.purchaseDate ? ' \u00b7 bought ' + fmtDate(property.purchaseDate, { year: true }) : ''}</div>
+              <div className="db-sub">{[property.address, property.city, property.state, property.zip].filter(Boolean).join(', ')} &middot; {type}{property.purchaseDate ? ' \u00b7 bought ' + fmtDate(property.purchaseDate, { year: true }) : ''}{managed ? ' \u00b7 managed by ' + property.managedBy : ''}</div>
             </div>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -106,7 +107,9 @@ export default function PropertyDetailPage() {
         <div className="db-card db-card-pad" style={{ minWidth: 0 }}>
           <div className="db-card-head">
             <h2 className="db-h2">Rent roll</h2>
-            <span className={'db-pill ' + (occ.occupied === occ.total ? 'db-pill-income' : 'db-pill-expense')}>{occ.occupied}/{occ.total} occupied &middot; <span className="db-num">{fmtMoney(roll, { cents: false })}</span>/mo</span>
+            {managed
+              ? <span className="db-pill db-pill-muted">Managed by {property.managedBy}</span>
+              : <span className={'db-pill ' + (occ.occupied === occ.total ? 'db-pill-income' : 'db-pill-expense')}>{occ.occupied}/{occ.total} occupied &middot; <span className="db-num">{fmtMoney(roll, { cents: false })}</span>/mo</span>}
           </div>
           {rent && rent.expected > 0 && (
             <div style={{ marginBottom: 12 }}>
@@ -121,18 +124,20 @@ export default function PropertyDetailPage() {
                 {property.units.map((u) => {
                   const t = currentTenant(db.tenants, u.id)
                   return (
-                    <tr key={u.id} className="db-row-click" onClick={() => (t ? router.push('/propman/tenants/' + t.id) : openTenant({ prefill: { propertyId: property.id, unitId: u.id } }))} title={t ? 'Open tenant' : 'Add a tenant'}>
+                    <tr key={u.id} className="db-row-click" onClick={() => (t ? router.push('/propman/tenants/' + t.id) : openTenant({ prefill: { propertyId: property.id, unitId: u.id } }))} title={t ? 'Open tenant' : managed ? 'Add a tenant (optional)' : 'Add a tenant'}>
                       <td style={{ fontWeight: 700 }}>{u.label}</td>
-                      <td className={t ? '' : 'db-expense'}>{t ? t.name : 'Vacant \u00b7 add tenant'}</td>
+                      <td className={t ? '' : managed ? 'db-muted' : 'db-expense'}>{t ? t.name : managed ? 'Managed by ' + property.managedBy : 'Vacant \u00b7 add tenant'}</td>
                       <td className="num"><Money cents={u.rent} noCents /></td>
-                      <td className="db-muted db-num">{t?.leaseEnd ? fmtDate(t.leaseEnd, { year: true }) : t ? 'Month-to-month' : '\u2014'}</td>
+                      <td className="db-muted db-num">{t?.leaseEnd ? fmtDate(t.leaseEnd, { year: true }) : t && !managed ? 'Month-to-month' : '\u2014'}</td>
                     </tr>
                   )
                 })}
               </tbody>
             </table>
           </div>
-          <div className="db-help" style={{ marginTop: 8 }}>Tap a unit to open its tenant, or add one if it&rsquo;s vacant.</div>
+          <div className="db-help" style={{ marginTop: 8 }}>{managed
+            ? <>{property.managedBy} finds the tenants and collects the rent, so PropMan won&rsquo;t flag empty units here. Adding tenants is optional. Change it with Edit.</>
+            : <>Tap a unit to open its tenant, or add one if it&rsquo;s vacant.</>}</div>
         </div>
       </div>
 
