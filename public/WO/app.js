@@ -4,21 +4,22 @@ const data=window.WORKOUT, $=id=>document.getElementById(id), video=$('demo'), d
 const MODES={
  video:{list:data.exercises,title:'Daily movement',eyebrow:'YOUR DAILY PRACTICE'},
  lift:{list:data.lifting_workout.exercises,title:'Rack & cable strength',eyebrow:'KNEE & BACK FRIENDLY LIFTING'},
- partner:{list:data.partner_workout.exercises,title:'Partner hoops & strength',eyebrow:'TAKE TURNS · BASKETBALL CONDITIONING',partner:true}
+ legs:{list:data.partner_workouts.legs.exercises,title:'Partner: legs & vertical',eyebrow:'TAKE TURNS · JUMP POWER',partner:true},
+ upper:{list:data.partner_workouts.upper.exercises,title:'Partner: upper body',eyebrow:'TAKE TURNS · UPPER-BODY STRENGTH',partner:true}
 };
 const isStrength=e=>e.section==='Strength'||e.section==='Partner', isDiagram=e=>/\.svg$/i.test(e.clip);
-let names=data.partner_workout.partners.slice();
+let names=data.partner_workouts.partners.slice();
 const partnerMode=()=>!!MODES[mode].partner;
 const whoName=s=>s&&s.who!=null?names[s.who]:'';
 // A step is one timed block of work: a whole movement, or one set of a lift.
 let mode='video', exercises=[], steps=[], index=0, phase='work', remaining=60, running=false, deadline=0, restSeconds=10, soundOn=true, wakeLock=null, wakePending=false, lastSecond=null, audio=null;
 try {
  const saved=localStorage.getItem('dailyMovementRest');if(saved!==null&&Number.isFinite(+saved))restSeconds=Math.min(300,Math.max(0,Math.round(+saved)));
- const m=localStorage.getItem('woMode');if(m&&MODES[m])mode=m;
+ const m=localStorage.getItem('woMode');if(m&&MODES[m])mode=m;else if(m==='partner')mode='legs';
  const n=JSON.parse(localStorage.getItem('woNames')||'null');if(Array.isArray(n)&&n.length===2)names=n.map((x,i)=>String(x||'').trim().slice(0,20)||names[i]);
  soundOn=localStorage.getItem('woSound')!=='off';
 } catch {}
-{const h=location.hash.slice(1);if(MODES[h])mode=h;}
+{const h=location.hash.slice(1);if(MODES[h])mode=h;else if(h==='partner')mode='legs';}
 $('rest').value=restSeconds;
 const fmt=n=>`${Math.floor(Math.max(0,Math.ceil(n))/60)}:${String(Math.max(0,Math.ceil(n))%60).padStart(2,'0')}`;
 const mins=n=>{const m=Math.round(n/60);return `${m} minute${m===1?'':'s'}`;};
@@ -87,6 +88,7 @@ function draw(){
  $('counter').textContent=`${String(step.ei+1).padStart(2,'0')} / ${exercises.length}`+(step.sets>1?` · ${U.toUpperCase()} ${step.set}/${step.sets}`:'');
  $('phase').textContent=phase==='done'?'SESSION FINISHED':phase==='rest'?(P&&next&&next.ex===ex?'SWITCH':next&&next.ex===ex?'REST BETWEEN SETS':'TRANSITION / REST'):strength?`${U.toUpperCase()} ${step.set} OF ${step.sets} · ${String(ex.repetitions).toUpperCase()}`:running?'MOVE AT YOUR PACE':'READY / PAUSED';
  $('who').hidden=!P||phase==='done';$('who').textContent=`${whoName(cur)}${phase==='rest'?' is up next':'’s turn'}`;$('who').dataset.who=cur.who??'';
+ $('gear').hidden=phase==='done'||!strength;$('gear').textContent=strength?`Uses: ${cur.ex.equipment.join(' · ')}`:'';
  $('cue').hidden=!P||phase==='done';$('cue').textContent=P?cueFor(cur):'';
  $('names').hidden=!P;
  $('form').textContent=ex.form_instructions.join(' ')+(ex.cues?` ${names[0]}: ${ex.cues.adult} ${names[1]}: ${ex.cues.kid}`:'');
@@ -97,12 +99,12 @@ function draw(){
  $('restTitle').textContent=P&&next?(next.ex===ex?'SWITCH':'NEXT EXERCISE'):next&&next.ex===ex?'REST BETWEEN SETS':'TRANSITION / REST';
  $('nextName').textContent=next?(P?`${whoName(next)} · ${next.ex.name}`:next.sets>1?`${next.ex.name} · set ${next.set} of ${next.sets}`:next.ex.name):'';
  $('restNote').textContent=next&&isStrength(next.ex)?(next.ex===ex?(P?`${U} ${next.set} of ${next.sets} · ${next.ex.repetitions}`:`Then ${next.ex.repetitions}`):`Set up: ${next.ex.equipment.join(', ')}`):'Website setting — not a video instruction';
- $('restHelp').innerHTML=P?'Minimum between exercises. Turns switch with a 10–15 s swap; your rest is your partner’s turn.':mode==='lift'?'Minimum between lifts; each lift gets at least 45 s to set up. Rest between sets is 50 s.':'Between exercises only.<br><strong>Website setting, not a video instruction.</strong>';
+ $('restHelp').innerHTML=P?'Minimum between exercises. Turns switch with a 15 s swap; your rest is your partner’s turn.':mode==='lift'?'Minimum between lifts; each lift gets at least 45 s to set up. Rest between sets is 50 s.':'Between exercises only.<br><strong>Website setting, not a video instruction.</strong>';
  $('start').disabled=running||phase==='done';$('start').textContent=remaining<step.work&&phase==='work'?'Resume':'Start';$('pause').disabled=!running;
  $('previous').disabled=index===0&&phase!=='done';$('next').disabled=phase==='done';
  $('next').textContent=strength&&phase==='work'?(P?'Turn done →':'Set done →'):'Next →';
  $('total').textContent=fmt(totalTime());
- $('summary').textContent=P?`${exercises.length} exercises · ${names[0]} and ${names[1]} take turns · Ball, kettlebell, rack and cable`:mode==='lift'?`${exercises.length} lifts · 3 sets each · Kettlebell, rack, bench and cable`:`${exercises.length} movements · ${mins(totalWork())} of work · No equipment`;
+ $('summary').textContent=P?`${exercises.length} exercises · ${names[0]} and ${names[1]} take turns · Kettlebell and rack`:mode==='lift'?`${exercises.length} lifts · 3 sets each · Kettlebell, rack, bench and cable`:`${exercises.length} movements · ${mins(totalWork())} of work · No equipment`;
  $('queueCount').textContent=phase==='done'?'Complete':`${exercises.length-1-step.ei} remaining`;
  $('upcoming').replaceChildren(...exercises.map((e,i)=>{
   const li=document.createElement('li'), passed=i<step.ei||phase==='done';li.className=passed?'done':i===step.ei?'current':'';
@@ -147,8 +149,8 @@ function start(){ensureAudio();if(running||phase==='done')return;running=true;la
 function pause(){tick();if(!running)return;running=false;video.pause();releaseWake();$('wake').textContent='Screen wake lock off while paused';announce('Paused. Press Start to continue.');draw();}
 function navigate(delta){tick();let wasRunning=running;index=Math.max(0,Math.min(steps.length-1,index+delta));phase='work';remaining=steps[index].work;lastSecond=Math.ceil(remaining);running=wasRunning;deadline=Date.now()+remaining*1000;media();draw();announce(`${stepLabel(steps[index])}. ${running?'Running.':'Ready.'}`);}
 function restart(message){running=false;index=0;phase='work';remaining=steps[0].work;video.pause();releaseWake();media();draw();announce(message);}
-function setMode(m){if(m===mode&&steps.length)return;mode=m;try{localStorage.setItem('woMode',mode);}catch{}history.replaceState(null,'',`#${mode}`);build();restart({lift:'Lifting workout',partner:'Partner workout',video:'Video workout'}[mode]+' selected. Press Start to begin.');}
-for(const i of [0,1]){const el=$(`name${i}`);el.value=names[i];el.addEventListener('change',()=>{names[i]=el.value.trim().slice(0,20)||data.partner_workout.partners[i];el.value=names[i];try{localStorage.setItem('woNames',JSON.stringify(names));}catch{}draw();});}
+function setMode(m){if(m===mode&&steps.length)return;mode=m;try{localStorage.setItem('woMode',mode);}catch{}history.replaceState(null,'',`#${mode}`);build();restart({lift:'Lifting workout',legs:'Partner legs & vertical workout',upper:'Partner upper-body workout',video:'Video workout'}[mode]+' selected. Press Start to begin.');}
+for(const i of [0,1]){const el=$(`name${i}`);el.value=names[i];el.addEventListener('change',()=>{names[i]=el.value.trim().slice(0,20)||data.partner_workouts.partners[i];el.value=names[i];try{localStorage.setItem('woNames',JSON.stringify(names));}catch{}draw();});}
 
 /* ---------- full screen ---------- */
 const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement;

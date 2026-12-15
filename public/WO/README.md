@@ -13,13 +13,13 @@ Open **index.html** in a browser. Keep all files together. No installation, serv
 
 ## Two workouts
 
-Buttons at the top switch between the **Video workout**, the **Partner workout** (below) (the 15 movements above, about 17 minutes) and the **Lifting workout** (a website addition, not from the video). The choice is remembered; `#video` or `#lift` on the URL opens one directly.
+Buttons at the top switch between the **Video workout**, the two **Partner workouts** (below) (the 15 movements above, about 17 minutes) and the **Lifting workout** (a website addition, not from the video). The choice is remembered; `#video` or `#lift` on the URL opens one directly.
 
-The lifting workout is for a squat rack system with a bench and a cable stack, chosen to go easy on a sore knee and lower back: kettlebell goblet box squat, kettlebell swing, bench press, lat pulldown, seated cable row, cable face pull and Pallof press. Each runs 3 timed sets (40 s work, 50 s between sets, at least 45 s to set up each lift), about 30 minutes in all; "Set done" skips ahead. Demonstrations are animated SVG diagrams (`16-…svg` to `27-…svg`), listed under `lifting_workout` in workout.json. General fitness information, not medical advice. The checks under `verification/` cover the video workout only.
+The lifting workout is for a squat rack system with a bench and a cable stack, chosen to go easy on a sore knee and lower back: kettlebell goblet box squat, kettlebell swing, bench press, lat pulldown, seated cable row, cable face pull and Pallof press. Each runs 3 timed sets (40 s work, 50 s between sets, at least 45 s to set up each lift), about 30 minutes in all; "Set done" skips ahead. Demonstrations are animated SVG diagrams (`16-…svg` to `31-…svg`), listed under `lifting_workout` in workout.json. General fitness information, not medical advice. The checks under `verification/` cover the video workout only.
 
-## Partner workout
+## Partner workouts
 
-`#partner` (or the third button) is basketball footwork, ball handling and strength for two people who take turns: one works 30 seconds while the other rests, a 10–15 s switch, then the other goes; 3 rounds each of defensive slides, kettlebell goblet box squat, stationary dribble series, kettlebell swing, push-ups, seated cable row and a low-to-high cable woodchop, about 31 minutes. A banner shows whose turn it is, with that person's own cue (the first person's cues go easy on a sore knee and back). Names default to Dad and Son and can be changed on the page; they are remembered. Listed under `partner_workout` in workout.json.
+Two lifting workouts for two people taking turns (`#legs` and `#upper`, or the buttons): one lifts 35 seconds while the other rests, a 15 s switch, then the other goes; 3 rounds each of 6 exercises, about 31 minutes. **Legs & vertical:** kettlebell swing, barbell box squat, barbell hip thrust, cable pull-through, barbell calf raise in the rack, Pallof press. **Upper body:** bench press, lat pulldown, kettlebell one-arm row, seated kettlebell press, cable face pull, low-to-high cable woodchop. A banner shows whose turn it is, with that person's own cue (the first person's go easy on a sore knee and back), and each exercise shows the equipment it uses. Names default to Dad and Son and can be changed on the page. Listed under `partner_workouts` in workout.json.
 
 ## Full screen and sound
 
