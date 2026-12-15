@@ -11,9 +11,15 @@ Open **index.html** in a browser. Keep all files together. No installation, serv
 - Countdown follows elapsed clock time; returning from a backgrounded tab catches up. Pause before leaving if you want the workout to wait.
 - The screen is kept awake while running when the browser grants a Screen Wake Lock. Pausing or finishing releases it. The page displays whether this succeeded. OS/browser restrictions may prevent wake lock, especially in local-file contexts. Reference: https://developer.mozilla.org/en-US/docs/Web/API/Screen_Wake_Lock_API
 
-## Strength block (website addition)
+## Two workouts
 
-Five rack, bench and cable lifts follow the 15 movements: box squat to bench, cable pull-through, bench press, lat pulldown and Pallof press. They are **not from the video**; they were chosen to go easy on a sore knee and lower back. Each runs 3 timed sets (40 s work, 50 s between sets, at least 45 s to set up each lift); "Set done" skips ahead. The "Include strength block" checkbox turns the block off and is remembered. Demonstrations are animated SVG diagrams (`16-…svg` to `20-…svg`), not video. With the block on, the default total is 39:25. General fitness information, not medical advice. The checks under `verification/` predate this block and cover the original 15 movements only.
+Buttons at the top switch between the **Video workout** (the 15 movements above, about 17 minutes) and the **Lifting workout** (a website addition, not from the video). The choice is remembered; `#video` or `#lift` on the URL opens one directly.
+
+The lifting workout is for a squat rack system with a bench and a cable stack, chosen to go easy on a sore knee and lower back: box squat to bench, cable pull-through, bench press, lat pulldown, seated cable row, cable face pull and Pallof press. Each runs 3 timed sets (40 s work, 50 s between sets, at least 45 s to set up each lift), about 30 minutes in all; "Set done" skips ahead. Demonstrations are animated SVG diagrams (`16-…svg` to `22-…svg`), listed under `lifting_workout` in workout.json. General fitness information, not medical advice. The checks under `verification/` cover the video workout only.
+
+## Full screen and sound
+
+"Full screen" shows the demo, a large timer, what is next and the controls, filling the screen (on iPhone, where web pages cannot go truly full screen, it fills the browser window). Exit with the Exit button or Esc; F toggles it and Space starts/pauses while in it. A clock tick sounds for the last 5 seconds of every work and rest period and a chime marks the change; it is toggled with "Countdown sound" and remembered. On iPhone the ring/silent switch must be off to hear it.
 
 ## Media and confidence
 
