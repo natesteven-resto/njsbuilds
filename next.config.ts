@@ -14,6 +14,10 @@ const nextConfig: NextConfig = {
       { source: '/propman', destination: 'https://rackrenter.com/', permanent: true },
       { source: '/propman/:path*', destination: 'https://rackrenter.com/:path*', permanent: true },
       { source: '/doorbooks', destination: 'https://rackrenter.com/', permanent: true },
+      { source: '/rackrental', destination: 'https://rackrenter.com/', permanent: true },
+      { source: '/rackrental/:path*', destination: 'https://rackrenter.com/:path*', permanent: true },
+      { source: '/rackrenter', destination: 'https://rackrenter.com/', permanent: true },
+      { source: '/rackrenter/:path*', destination: 'https://rackrenter.com/:path*', permanent: true },
       { source: '/doorbooks/:path*', destination: 'https://rackrenter.com/:path*', permanent: true },
     ]
   },
