@@ -18,7 +18,10 @@ export type Rule = {
 export type Run = { id: string; name: string; start: string; days: number; goals: string[]; rules: Rule[]; createdAt: number }
 export type Journal = { goal: string; grateful: string; done: string }
 export type DayLog = { checks: Record<string, boolean>; counts: Record<string, number>; journal?: Journal }
-export type DB = { version: 1; runs: Run[]; active?: string; logs: Record<string, Record<string, DayLog>> }
+/** Times are minutes after midnight. */
+export type Reminders = { on: boolean; morning: number; evening: number }
+export type DB = { version: 1; runs: Run[]; active?: string; logs: Record<string, Record<string, DayLog>>; reminders?: Reminders }
+export const DEFAULT_REMINDERS: Reminders = { on: false, morning: 7 * 60 + 30, evening: 20 * 60 + 30 }
 
 export const EMPTY_DB: DB = { version: 1, runs: [], logs: {} }
 export const EMPTY_LOG: DayLog = { checks: {}, counts: {} }

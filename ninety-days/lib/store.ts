@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
 import { addDays, daysBetween, ymd } from './dates'
-import { EMPTY_DB, EMPTY_LOG, type DB, type DayLog, type Journal, type Run, round } from './model'
+import { EMPTY_DB, EMPTY_LOG, type DB, type DayLog, type Journal, type Reminders, type Rule, type Run, round } from './model'
 
 /** Everything lives on the phone in one JSON document. Small: 90 days of logs is a few KB. */
 const KEY = 'ninety-days/db/v1'
@@ -49,6 +49,15 @@ export function useToday() {
 export function startRun(run: Run) {
   set({ ...db, runs: [...db.runs, run], active: run.id, logs: { ...db.logs, [run.id]: {} } })
 }
+
+export function updateRun(runId: string, patch: Partial<Pick<Run, 'name' | 'goals' | 'rules'>>) {
+  set({ ...db, runs: db.runs.map((r) => (r.id === runId ? { ...r, ...patch } : r)) })
+}
+export function updateRule(runId: string, rule: Rule) {
+  const run = db.runs.find((r) => r.id === runId)
+  if (run) updateRun(runId, { rules: run.rules.map((r) => (r.id === rule.id ? rule : r)) })
+}
+export function setReminders(reminders: Reminders) { set({ ...db, reminders }) }
 
 function patchLog(runId: string, date: string, fn: (log: DayLog) => DayLog) {
   const runLogs = db.logs[runId] ?? {}

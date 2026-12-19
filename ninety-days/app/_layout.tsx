@@ -4,7 +4,8 @@ import { Stack } from 'expo-router'
 import * as SplashScreen from 'expo-splash-screen'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect, useState } from 'react'
-import { loadDB, useRun } from '../lib/store'
+import { syncReminders } from '../lib/reminders'
+import { loadDB, useDB, useRun, useToday } from '../lib/store'
 import { useC } from '../ui/theme'
 
 void SplashScreen.preventAutoHideAsync()
@@ -17,6 +18,14 @@ export default function Root() {
   const ready = fonts && loaded
   useEffect(() => { if (ready) void SplashScreen.hideAsync() }, [ready])
   const hasRun = !!useRun()
+  const db = useDB()
+  const today = useToday()
+  // Keep scheduled reminders in step with the data (the evening one lists what's left).
+  useEffect(() => {
+    if (!loaded) return
+    const t = setTimeout(() => { void syncReminders(db) }, 1500)
+    return () => clearTimeout(t)
+  }, [db, today, loaded])
   if (!ready) return null
   const base = c.dark ? DarkTheme : DefaultTheme
   return (
