@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "90 Days",
+    "slug": "ninety-days",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "scheme": "ninetydays",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.natesteven.ninetydays",
+      "buildNumber": "1",
+      "infoPlist": { "ITSAppUsesNonExemptEncryption": false }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 120,
+          "backgroundColor": "#F4F1EC",
+          "dark": { "image": "./assets/splash-icon.png", "backgroundColor": "#0E0F12" }
+        }
+      ],
+      "./plugins/withXcode27.cjs"
+    ],
+    "experiments": { "typedRoutes": false }
+  }
+}

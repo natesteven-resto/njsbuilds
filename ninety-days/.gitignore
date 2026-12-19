@@ -1,0 +1,13 @@
+node_modules/
+.expo/
+dist/
+ios/
+android/
+.env
+.env.*
+*.log
+.DS_Store
+build/
+tmp-debug/
+
+screenshots/
