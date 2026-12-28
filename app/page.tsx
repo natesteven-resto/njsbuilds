@@ -10,6 +10,12 @@ const projects = [
     desc: 'Basketball film study — upload game film, tag stats, jog wheel scrubbing.',
   },
   {
+    href: '/money',
+    emoji: '💵',
+    title: 'Money',
+    desc: 'Personal CFO — bank sync, weekly AI audit, and a debt payoff plan.',
+  },
+  {
     href: '/forcast',
     emoji: '📊',
     title: 'Forcast',

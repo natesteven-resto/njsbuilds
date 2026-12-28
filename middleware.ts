@@ -6,6 +6,7 @@
  *  - '/filmroom'    — Film Room auth guard (exact match)
  *  - '/filmroom/*'  — Film Room auth guard
  *  - '/api/filmroom/*' — API auth guard (returns 401 JSON, no redirect)
+ *  - '/money', '/money/*', '/api/money/*' — Money owner gate (see moneyGate)
  *  - Everything else — passes through with no Supabase calls
  *
  * Auth bypass paths (no redirect from these):
@@ -26,6 +27,7 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
 import { getFilmRoomConfig } from './lib/filmroom-config'
+import { getMoneyDb, ownerState } from './lib/money/config'
 
 const FILMROOM_BYPASS = new Set([
   '/filmroom/login',
@@ -53,6 +55,59 @@ function copyRefreshedCookies(from: NextResponse, to: NextResponse) {
   })
 }
 
+/**
+ * Money gate. First line of defense only: every page and action re-checks the
+ * owner on the server (lib/money/auth.ts), including the authenticator step.
+ *
+ *  - Bank webhook and scheduled jobs carry no user session; their handlers
+ *    verify a signature / shared secret themselves.
+ *  - Not configured yet: the app shows invented sample data. In production
+ *    that preview sits behind the existing site password.
+ *  - Configured: only the owner's verified session gets past this point.
+ */
+const MONEY_COOKIE = 'njs-money-auth'
+const MONEY_SELF_VERIFIED = ['/api/money/plaid/webhook', '/api/money/cron/']
+
+async function moneyGate(request: NextRequest) {
+  const { pathname } = request.nextUrl
+  const isApi = pathname.startsWith('/api/money/')
+  if (MONEY_SELF_VERIFIED.some((p) => pathname === p || (p.endsWith('/') && pathname.startsWith(p)))) {
+    return NextResponse.next()
+  }
+
+  const db = getMoneyDb()
+  if (!db) {
+    if (isApi) return NextResponse.json({ error: 'Not set up' }, { status: 404 })
+    if (process.env.NODE_ENV === 'production' && request.cookies.get('njs_auth')?.value !== 'true') {
+      return NextResponse.redirect(new URL('/login', request.url))
+    }
+    return NextResponse.next()
+  }
+
+  let response = NextResponse.next({ request })
+  const supabase = createServerClient(db.url, db.anonKey, {
+    cookieOptions: { name: MONEY_COOKIE, path: '/', sameSite: 'lax', httpOnly: true, secure: process.env.NODE_ENV === 'production' },
+    cookies: {
+      getAll: () => request.cookies.getAll(),
+      setAll(cookiesToSet) {
+        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
+        response = NextResponse.next({ request })
+        cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options))
+      },
+    },
+  })
+  const { data: { session } } = await supabase.auth.getSession()
+  const token = session?.access_token ?? ''
+  const user = token ? (await supabase.auth.getUser(token)).data.user : null
+  const state = ownerState(user, token, db.ownerEmail)
+
+  if (state === 'ok' || pathname === '/money/login') return response
+  if (isApi) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const redirectResponse = NextResponse.redirect(new URL(state === 'needs_code' ? '/money/login?step=code' : '/money/login', request.url))
+  copyRefreshedCookies(response, redirectResponse)
+  return redirectResponse
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
 
@@ -62,6 +117,11 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(new URL('/login', request.url))
     }
     return NextResponse.next()
+  }
+
+  // ── Money: single-owner finance app (its own database and login) ─────────
+  if (pathname === '/money' || pathname.startsWith('/money/') || pathname.startsWith('/api/money/')) {
+    return moneyGate(request)
   }
 
   // ── Scope: only handle Film Room paths ───────────────────────────────────
@@ -155,5 +215,8 @@ export const config = {
     '/filmroom',
     '/filmroom/:path*',
     '/api/filmroom/:path*',
+    '/money',
+    '/money/:path*',
+    '/api/money/:path*',
   ],
 }

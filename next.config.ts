@@ -21,6 +21,21 @@ const nextConfig: NextConfig = {
       { source: '/doorbooks/:path*', destination: 'https://rackrenter.com/:path*', permanent: true },
     ]
   },
+  async headers() {
+    // Money pages hold personal finances: never cached, never framed, never indexed.
+    const money = [
+      { key: 'Cache-Control', value: 'private, no-store' },
+      { key: 'X-Frame-Options', value: 'DENY' },
+      { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: 'Referrer-Policy', value: 'no-referrer' },
+      { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+    ]
+    return [
+      { source: '/money', headers: money },
+      { source: '/money/:path*', headers: money },
+      { source: '/api/money/:path*', headers: money },
+    ]
+  },
   serverExternalPackages: ['@react-pdf/renderer'],
   outputFileTracingIncludes: {
     '/api/filmroom/clips/*/download': ['./vendor/filmroom-ffmpeg/ffmpeg', './vendor/filmroom-ffmpeg/LICENSE.txt'],
